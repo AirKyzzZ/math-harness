@@ -7,6 +7,29 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+IS_WINDOWS = os.name == "nt"
+
+
+def resolve_executable(
+    args: Sequence[str], env: Mapping[str, str] | None, windows: bool = IS_WINDOWS, pathext: str | None = None
+) -> list[str]:
+    command = list(args)
+    if not windows or env is None or not command or os.path.dirname(command[0]):
+        return command
+    # CreateProcess searches the parent's PATH, not the env given to Popen; never search the cwd
+    extensions = [""] if Path(command[0]).suffix else []
+    extensions += [e for e in (pathext or os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")).lower().split(";") if e]
+    for entry in env.get("PATH", "").split(os.pathsep):
+        directory = Path(entry.strip('"'))
+        if not directory.is_absolute():
+            continue
+        for ext in extensions:
+            candidate = directory / f"{command[0]}{ext}"
+            if candidate.is_file():
+                return [str(candidate), *command[1:]]
+    return command
+
+
 POST_KILL_GRACE_S = 5
 
 
@@ -45,14 +68,15 @@ def run_command(
     start = time.monotonic()
     try:
         proc = subprocess.Popen(
-            list(args),
+            resolve_executable(args, env),
             cwd=cwd,
             env=dict(env) if env is not None else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
-            start_new_session=True,
+            start_new_session=not IS_WINDOWS,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0,
         )
     except OSError as exc:
         return CommandResult(list(args), 127, "", f"{args[0]}: {exc}", time.monotonic() - start, False)
@@ -74,9 +98,18 @@ def run_command(
     return CommandResult(list(args), proc.returncode, stdout, stderr, time.monotonic() - start, False)
 
 
+def windows_kill_command(pid: int) -> list[str]:
+    taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+    return [taskkill, "/T", "/F", "/PID", str(pid)]
+
+
 def _kill_group(proc: subprocess.Popen[str]) -> None:
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    if IS_WINDOWS:
+        subprocess.run(windows_kill_command(proc.pid), capture_output=True, check=False)
         proc.kill()
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            proc.kill()
     proc.wait()

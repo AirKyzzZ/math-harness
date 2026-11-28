@@ -1,3 +1,4 @@
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -83,3 +84,58 @@ def test_invalid_utf8_output_is_replaced_not_raised(tmp_path):
     result = run_command([sys.executable, "-c", code], tmp_path)
     assert "�" in result.stdout and result.stdout.startswith("ok")
     assert "�" in result.stderr
+
+
+def test_windows_kill_command_kills_the_whole_tree():
+    from math_harness.process import windows_kill_command
+
+    command = windows_kill_command(4242)
+    assert command[0].lower().endswith("taskkill.exe") and "System32" in command[0]
+    assert command[1:] == ["/T", "/F", "/PID", "4242"]
+
+
+def test_windows_resolves_the_executable_against_the_child_path(tmp_path):
+    from math_harness.process import resolve_executable
+
+    bin_dir = tmp_path / "elan" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "lake.exe").write_bytes(b"MZ")
+    resolved = resolve_executable(["lake", "build"], {"PATH": str(bin_dir)}, windows=True, pathext=".EXE")
+    assert resolved[1:] == ["build"] and Path(resolved[0]).parent == bin_dir
+
+
+def test_posix_leaves_the_command_alone(tmp_path):
+    from math_harness.process import resolve_executable
+
+    assert resolve_executable(["lake", "build"], {"PATH": str(tmp_path)}, windows=False) == ["lake", "build"]
+
+
+def test_windows_never_resolves_from_the_current_directory(tmp_path, monkeypatch):
+    from math_harness.process import resolve_executable
+
+    planted = tmp_path / "cwd"
+    planted.mkdir()
+    (planted / "lake.cmd").write_text("@echo off\n")
+    monkeypatch.chdir(planted)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "lake.exe").write_bytes(b"MZ")
+    resolved = resolve_executable(["lake"], {"PATH": str(bin_dir)}, windows=True, pathext=".COM;.EXE;.BAT;.CMD")
+    assert Path(resolved[0]).parent == bin_dir
+
+
+def test_windows_resolution_prefers_pathext_order_within_a_directory(tmp_path):
+    from math_harness.process import resolve_executable
+
+    (tmp_path / "lake.cmd").write_text("x")
+    (tmp_path / "lake.exe").write_bytes(b"MZ")
+    resolved = resolve_executable(["lake"], {"PATH": str(tmp_path)}, windows=True, pathext=".EXE;.CMD")
+    assert resolved[0] == str(tmp_path / "lake.exe")
+
+
+def test_windows_resolution_ignores_relative_path_entries(tmp_path, monkeypatch):
+    from math_harness.process import resolve_executable
+
+    (tmp_path / "lake.exe").write_bytes(b"MZ")
+    monkeypatch.chdir(tmp_path)
+    assert resolve_executable(["lake"], {"PATH": "."}, windows=True, pathext=".EXE") == ["lake"]
