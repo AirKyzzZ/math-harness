@@ -87,4 +87,4 @@ def test_windows_runner_env_puts_git_usr_bin_on_path(tmp_path, monkeypatch):
         return CommandResult(list(args), 0, "", "", 0.0, False)
 
     elan.with_elan_on_path(runner)(["lake"], tmp_path, None, {"PATH": "/x", "ELAN_HOME": str(tmp_path / "e")})
-    assert seen["PATH"].split(os.pathsep) == [str(tmp_path / "e" / "bin"), str(usr_bin), "/x"]
+    assert seen["PATH"].split(os.pathsep) == [str(tmp_path / "e" / "bin"), "/x", str(usr_bin)]

@@ -1,5 +1,4 @@
 import os
-import shutil
 import signal
 import subprocess
 import time
@@ -11,13 +10,25 @@ from typing import Protocol
 IS_WINDOWS = os.name == "nt"
 
 
-def resolve_executable(args: Sequence[str], env: Mapping[str, str] | None, windows: bool = IS_WINDOWS) -> list[str]:
+def resolve_executable(
+    args: Sequence[str], env: Mapping[str, str] | None, windows: bool = IS_WINDOWS, pathext: str | None = None
+) -> list[str]:
     command = list(args)
-    if not windows or env is None or not command:
+    if not windows or env is None or not command or os.path.dirname(command[0]):
         return command
-    # CreateProcess searches the parent's PATH, not the env given to Popen
-    found = shutil.which(command[0], path=env.get("PATH", ""))
-    return [found, *command[1:]] if found else command
+    # CreateProcess searches the parent's PATH, not the env given to Popen; never search the cwd
+    extensions = [""] if Path(command[0]).suffix else []
+    extensions += [e for e in (pathext or os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")).lower().split(";") if e]
+    for entry in env.get("PATH", "").split(os.pathsep):
+        directory = Path(entry.strip('"'))
+        if not directory.is_absolute():
+            continue
+        for ext in extensions:
+            candidate = directory / f"{command[0]}{ext}"
+            if candidate.is_file():
+                return [str(candidate), *command[1:]]
+    return command
+
 
 POST_KILL_GRACE_S = 5
 
@@ -88,7 +99,8 @@ def run_command(
 
 
 def windows_kill_command(pid: int) -> list[str]:
-    return ["taskkill", "/T", "/F", "/PID", str(pid)]
+    taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+    return [taskkill, "/T", "/F", "/PID", str(pid)]
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:

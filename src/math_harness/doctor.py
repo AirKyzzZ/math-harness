@@ -123,7 +123,7 @@ def run_doctor(
 
 def _install_elan(runner: CommandRunner, download: Callable[[str, Path], None], windows: bool = False) -> DoctorCheck:
     name = "install elan"
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         try:
             if windows:
                 archive = Path(tmp) / "elan.zip"
@@ -135,8 +135,10 @@ def _install_elan(runner: CommandRunner, download: Callable[[str, Path], None], 
                 script = Path(tmp) / "elan-init.sh"
                 download(ELAN_INIT_URL, script)
                 command = ["sh", str(script)]
-        except (OSError, zipfile.BadZipFile, KeyError) as exc:
+        except OSError as exc:
             return DoctorCheck(name, False, True, f"download failed: {exc}", None)
+        except (zipfile.BadZipFile, KeyError) as exc:
+            return DoctorCheck(name, False, True, f"bad elan archive, missing elan-init.exe: {exc}", None)
         result = runner([*command, "-y", "--default-toolchain", "none"], Path(tmp))
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
