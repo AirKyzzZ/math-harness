@@ -6,6 +6,7 @@ Your working directory is a Lean 4 project pinned to the toolchain in `lean-tool
 - Write your proof in `Solution.lean` (it starts as a copy of the challenge, or as the previous round's work). Keep the namespace, every `def`, and the target theorem's name and statement exactly as in the challenge. You may add `open`, helper lemmas and auxiliary definitions before the target theorem.
 - Keep the challenge's `import` lines. You may add `import Mathlib.<Module>` lines for specific modules.
 - Check your work with `lake env lean Solution.lean` and the Lean MCP tools if they are available.
+- You may run computer searches with `python3` scripts in your directory, for example to look for a counterexample. A counterexample must then be checked inside Lean with `decide`, `norm_num` or explicit computation, never `native_decide`.
 
 ### What counts as a resolution
 A `Solution.lean` that compiles with no errors and no `sorry`, `admit`, new `axiom`, `native_decide`, `implemented_by`, `extern`, `unsafe` or `opaque` tricks, leaves the statement unchanged, and whose target theorem depends only on `propext`, `Classical.choice` and `Quot.sound`. It will be checked independently with `lake comparator`. Your own claim of success is ignored: only that check counts.

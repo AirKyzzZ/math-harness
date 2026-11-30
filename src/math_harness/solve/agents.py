@@ -4,7 +4,7 @@ from pathlib import Path
 KICKOFF = "Read PROMPT.md in the current directory and follow it exactly. Start now."
 SAFE_COMMANDS = [
     "Bash(lake env lean:*)", "Bash(lake build:*)", "Bash(ls:*)", "Bash(grep:*)", "Bash(rg:*)",
-    "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)",
+    "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(python3:*)",
 ]
 UNAVAILABLE = re.compile(
     r"usage limit|rate limit|quota|credit balance|not logged in|authentication|invalid api key|please run /login",
