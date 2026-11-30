@@ -69,7 +69,7 @@ Options:
 - `--json`, print the verdict as JSON.
 - `--keep-check-dir`, keep the directory the check ran in and print its path, for debugging.
 
-Exit codes: 0 accepted, 1 rejected, 2 could not start (missing toolchain, bad input, sandbox unavailable) or the receipt could not be written. The verdict is always printed before the receipt is written.
+Exit codes: 0 accepted, 1 rejected (the solution failed to build, export, match the statement, or pass the axiom or kernel check), 2 could not start: missing toolchain, bad input, sandbox unavailable, a timeout, a network or dependency failure, a challenge that does not build, or a receipt that could not be written. The verdict is always printed before the receipt is written.
 
 ## How it works
 

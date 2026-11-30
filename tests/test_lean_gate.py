@@ -43,8 +43,8 @@ def test_build_failure_is_a_verdict_not_a_crash():
 def test_failed_step_follows_pipeline_order_not_key_order():
     report = {"judgement": "rejected", "report": {
         "check_axioms": {"output": {"str": {"string": "late"}}, "judgement": "failure"},
-        "build_challenge": {"output": {"proc": {"stdout": "", "stderr": "early"}}, "judgement": "failure"}}}
-    assert verdict_from_result(result(json.dumps(report), 1)).failed_step == "build_challenge"
+        "build_solution": {"output": {"proc": {"stdout": "", "stderr": "early"}}, "judgement": "failure"}}}
+    assert verdict_from_result(result(json.dumps(report), 1)).failed_step == "build_solution"
 
 
 def test_challenge_export_failure_is_named_not_the_skipped_steps_after_it():
@@ -54,8 +54,27 @@ def test_challenge_export_failure_is_named_not_the_skipped_steps_after_it():
     for name in ("build_solution", "export_solution", "compare_statements", "check_axioms"):
         doc["report"][name] = {"output": {"str": {"string": ""}}, "judgement": "skipped"}
     doc["report"]["kernel_reports"] = {"Lean default": {"output": {"str": {"string": ""}}, "judgement": "skipped"}}
-    v = verdict_from_result(result(json.dumps(doc), 1))
-    assert not v.accepted and v.failed_step == "export_challenge" and "unknown constant 'two'" in v.detail
+    with pytest.raises(GateCouldNotStart, match="export_challenge.*unknown constant 'two'"):
+        verdict_from_result(result(json.dumps(doc), 1))
+
+
+def _failing_at(step, detail):
+    doc = json.loads((DATA / "comparator_accepted.json").read_text())
+    doc["judgement"] = "failure"
+    doc["report"][step] = {"output": {"proc": {"stdout": "", "stderr": detail}}, "judgement": "failure"}
+    return result(json.dumps(doc), 1)
+
+
+@pytest.mark.parametrize("step", ["resolve_dependencies", "build_challenge", "export_challenge"])
+def test_infra_and_challenge_side_failures_could_not_start(step):
+    with pytest.raises(GateCouldNotStart, match=step):
+        verdict_from_result(_failing_at(step, "error: RPC failed"))
+
+
+@pytest.mark.parametrize("step", ["build_solution", "export_solution", "compare_statements", "check_axioms"])
+def test_solution_side_failures_stay_rejections(step):
+    v = verdict_from_result(_failing_at(step, "bad"))
+    assert not v.accepted and v.failed_step == step
 
 
 def test_skipped_steps_without_any_failure_are_not_accepted():
@@ -83,9 +102,9 @@ def test_exit_code_127_raises_could_not_start():
         verdict_from_result(result("", 127, "lake: not found"))
 
 
-def test_timeout_is_rejected_verdict():
-    v = verdict_from_result(result("", -1, timed_out=True))
-    assert not v.accepted and v.failed_step == "timeout"
+def test_timeout_could_not_start():
+    with pytest.raises(GateCouldNotStart, match="timed out"):
+        verdict_from_result(result("", -1, timed_out=True))
 
 
 def test_unparseable_output_raises_could_not_start():
@@ -169,7 +188,6 @@ def runs(home):
     [
         ((DATA / "comparator_accepted.json").read_text(), 0, False),
         ((DATA / "comparator_rejected_sorry.json").read_text(), 1, False),
-        ("", -1, True),
     ],
 )
 def test_check_dir_is_removed_after_the_verdict(stdout, code, timed_out, fake_template, challenge_solution):
