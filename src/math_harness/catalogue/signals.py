@@ -16,11 +16,12 @@ WEIGHTS = {
 }
 
 
-def signals(stmt: Statement, record: dict | None) -> dict:
+def signals(stmt: Statement, record: dict | None, source: str = "ErdosProblems") -> dict:
     record = record or {}
     ep_status = (record.get("informal_status") or {}).get("state")
     forum = record.get("forum")
-    disagreement = stmt.category == "research open" and ep_status in KNOWN_RESULT
+    is_main = stmt.id == f"erdos_{stmt.problem}"
+    disagreement = is_main and stmt.category == "research open" and ep_status in KNOWN_RESULT
     if stmt.formal_proof:
         track = "formalized"
     elif disagreement:
@@ -30,6 +31,7 @@ def signals(stmt: Statement, record: dict | None) -> dict:
     else:
         track = "open"
     return {
+        "source": source,
         "fc_category": stmt.category,
         "ep_status": ep_status,
         "forum_posts": (forum or {}).get("posts", 0) if record else None,

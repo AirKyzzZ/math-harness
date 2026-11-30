@@ -3,7 +3,7 @@ from math_harness.catalogue.signals import score, signals
 
 
 def stmt(statement="∀ n : ℕ, n ≤ n + 1", category="research open", question=False):
-    return Statement("erdos_1.x", "1", category, question, statement, "", None)
+    return Statement("erdos_1", "1", category, question, statement, "", None)
 
 
 def record(status="open", posts=0, prize="no", tags=("number theory",)):
@@ -46,3 +46,19 @@ def test_fc_solved_variant_without_formal_proof_is_its_own_track():
 
 def test_status_disagreement_is_exposed():
     assert signals(stmt(), record(status="proved"))["status_disagreement"] is True
+
+
+def test_problem_level_status_only_moves_the_main_statement_to_formalize():
+    main = Statement("erdos_418", "418", "research open", False, "x", "", None)
+    part = Statement("erdos_418.parts.ii", "418", "research open", False, "x", "", None)
+    variant = Statement("erdos_418.variants.odd_noncototient", "418", "research open", False, "x", "", None)
+    assert signals(main, record(status="proved"))["track"] == "formalize"
+    assert signals(part, record(status="proved"))["track"] == "open"
+    assert signals(variant, record(status="proved"))["track"] == "open"
+    assert signals(variant, record(status="proved"))["status_disagreement"] is False
+
+
+def test_non_erdos_sources_get_their_source_and_no_ep_signals():
+    s = Statement("oeis_123.conjecture", "OEIS/123", "research open", False, "∀ n : ℕ, n ≤ n", "", None)
+    sig = signals(s, None, source="OEIS")
+    assert sig["source"] == "OEIS" and sig["track"] == "open" and sig["ep_status"] is None
