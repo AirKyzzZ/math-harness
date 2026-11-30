@@ -1,13 +1,19 @@
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from math_harness.catalogue.helpers import HelperLibrary
 
 DECL = re.compile(
-    r"^(?:(?:private|protected|noncomputable|unsafe|partial)\s+)*"
+    r"^(?:(?:private|protected|noncomputable|unsafe|partial|scoped|local)\s+)*"
     r"(theorem|lemma|def|abbrev|instance|structure|inductive|class|example|opaque|axiom)\b\s*([^\s:(]*)"
 )
 DROPPED_LINE = re.compile(r"^(module\s*$|public import |meta import |import |@\[expose\] public section)")
 METADATA_ATTR = re.compile(r"^(category\b|AMS\b|question\b|formal_proof\b|optimization_constant\b)")
 OPEN_CATEGORIES = ("research open", "research solved")
+FC_IMPORT = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(FormalConjectures(?:ForMathlib)?\.\S+)", re.MULTILINE)
 OPENERS, CLOSERS = "([{⦃⟨", ")]}⦄⟩"
 
 
@@ -173,7 +179,7 @@ def _chunks(source: str) -> list[Chunk]:
             pending.kind, pending.name = match.group(1), match.group(2)
         pending.lines.append(line)
         chunks.append(pending)
-        current = pending if match else None
+        current = pending
         pending = Chunk()
     return chunks
 
@@ -209,14 +215,33 @@ def _target_text(chunk: Chunk, name: str, header: str) -> str:
     return "\n".join([*prefix, f"theorem {name}{header} := by\n  sorry"])
 
 
-def _assemble(chunks: list[Chunk], target: Chunk, target_text: str) -> str:
-    body = []
+def _cites(chunk: Chunk, names: set[str]) -> bool:
+    tokens = set(re.findall(r"[\w'!?.]+", _drop_line_comments(chunk.text)))
+    return any(t == n or t.endswith(f".{n}") for t in tokens for n in names)
+
+
+def _assemble(
+    chunks: list[Chunk], target: Chunk, target_text: str, library: "HelperLibrary | None" = None, imports: Iterable[str] = ()
+) -> str:
+    body, dropped = [], set()
     for chunk in chunks:
         if chunk is target:
             body.append(target_text)
-        elif not chunk.is_sorry:
+        elif chunk.is_sorry or (chunk.kind in ("theorem", "lemma") and _cites(chunk, dropped)):
+            dropped.update([chunk.name] if chunk.name else [])
+        else:
             body.append(_render(chunk))
-    return "import Mathlib\n\n" + "\n\n".join(body).strip() + "\n"
+    text = "\n\n".join(body).strip()
+    prelude = library.prelude(text, imports) if library else ""
+    return "import Mathlib\n\n" + (f"{prelude}\n\n" if prelude else "") + text + "\n"
+
+
+def fc_imports(source: str) -> list[str]:
+    return [m.replace("«", "").replace("»", "") for m in FC_IMPORT.findall(source)]
+
+
+def problem_imports(source: str) -> list[str]:
+    return [m for m in fc_imports(source) if m.startswith("FormalConjectures.")]
 
 
 def _category(chunk: Chunk) -> str | None:
@@ -230,8 +255,9 @@ def _category(chunk: Chunk) -> str | None:
     return categories[0]
 
 
-def extract_statements(source: str, problem: str) -> list[Statement]:
+def extract_statements(source: str, problem: str, library: "HelperLibrary | None" = None) -> list[Statement]:
     chunks = _chunks(source)
+    imports = problem_imports(source) if library else []
     statements = []
     for chunk in chunks:
         category = _category(chunk)
@@ -240,11 +266,11 @@ def extract_statements(source: str, problem: str) -> list[Statement]:
         header = _header(chunk)
         binders, typ = _binders_and_type(header, chunk.name)
         question = "question" in chunk.attrs
-        challenge = _assemble(chunks, chunk, _target_text(chunk, chunk.name, header))
+        challenge = _assemble(chunks, chunk, _target_text(chunk, chunk.name, header), library, imports)
         challenge_neg = None
         if question:
             neg_header = f" :\n    {negate_signature(binders, typ)}"
-            challenge_neg = _assemble(chunks, chunk, _target_text(chunk, f"{chunk.name}_neg", neg_header))
+            challenge_neg = _assemble(chunks, chunk, _target_text(chunk, f"{chunk.name}_neg", neg_header), library, imports)
         display = " ".join(_drop_line_comments(f"{binders} : {typ}").split())
         statements.append(
             Statement(

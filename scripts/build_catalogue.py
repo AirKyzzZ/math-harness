@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from math_harness.catalogue.extract import extract_statements
+from math_harness.catalogue.helpers import HelperLibrary
 from math_harness.catalogue.signals import score, signals
 from math_harness.catalogue.store import DATA_DIR
 
@@ -20,11 +21,12 @@ def build(fc: Path, ep: Path, out: Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     entries = []
     root = fc / "FormalConjectures"
+    library = HelperLibrary.load(fc)
     for path in sorted(root.rglob("*.lean")):
         source = path.relative_to(root).parts[0]
         erdos = source == "ErdosProblems" and path.stem.isdigit()
         problem = path.stem if erdos else str(path.relative_to(root).with_suffix(""))
-        for stmt in extract_statements(path.read_text(encoding="utf-8"), problem):
+        for stmt in extract_statements(path.read_text(encoding="utf-8"), problem, library):
             sig = signals(stmt, records.get(path.stem) if erdos else None, source=source)
             entries.append(
                 {
