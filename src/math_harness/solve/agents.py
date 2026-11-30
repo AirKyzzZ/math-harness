@@ -37,9 +37,9 @@ def claude_command(
         "--strict-mcp-config",
         "--tools", "Bash,Read,Edit,Write,Glob,Grep",
         "--allowedTools", *allowed,
-        "--disallowedTools", "WebFetch", "WebSearch", "Task",
+        "--disallowedTools", "WebFetch", "WebSearch", "Task", "Edit(./.claude/**)", "Write(./.claude/**)",
         "--permission-mode", "dontAsk",
-        "--setting-sources", "project",
+        "--setting-sources", "",
         "--no-session-persistence",
     ]
     if lean_mcp:

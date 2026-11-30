@@ -1,6 +1,7 @@
 import dataclasses
 import json
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -97,6 +98,7 @@ def solve(
                 on_round(result)
                 break
         packages = (template / ".lake" / "packages").resolve()
+        _drop_agent_settings(attempt)
         outcome = agent_runner(agent_command(attempt, packages=packages), attempt, budget_s)
         for _ in range(max_sessions - 1):
             remaining = budget_s - outcome.duration_s
@@ -104,6 +106,7 @@ def solve(
                 break
             if agent_unavailable(outcome.returncode, outcome.stdout, outcome.stderr):
                 break
+            _drop_agent_settings(attempt)
             more = agent_runner(agent_command(attempt, packages=packages, kickoff=CONTINUE), attempt, remaining)
             outcome = dataclasses.replace(
                 more, stdout=outcome.stdout + more.stdout, stderr=outcome.stderr + more.stderr,
@@ -147,6 +150,14 @@ def _judge(entry: dict, index: int, attempt: Path, outcome, home: Path, gate, ru
             return RoundResult(index, "accepted", "", theorem, outcome.duration_s, verdict.duration_s)
         last = RoundResult(index, "rejected", f"{verdict.failed_step}: {verdict.detail[:250]}", theorem, outcome.duration_s, verdict.duration_s)
     return last
+
+
+def _drop_agent_settings(attempt: Path) -> None:
+    settings = attempt / ".claude"
+    if settings.is_symlink() or settings.is_file():
+        settings.unlink()
+    elif settings.is_dir():
+        shutil.rmtree(settings)
 
 
 def _challenge_error(attempt: Path, entry: dict, runner: CommandRunner) -> str | None:

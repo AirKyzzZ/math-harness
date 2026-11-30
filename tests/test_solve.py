@@ -194,3 +194,16 @@ def test_bash_is_sandboxed_and_lean_mcp_is_opt_in(tmp_path):
     assert "--mcp-config" not in command and "mcp__lean" not in command
     with_mcp = claude_command(tmp_path, lean_mcp=True)
     assert "--mcp-config" in with_mcp and "mcp__lean" in with_mcp
+
+
+def test_agent_written_settings_are_not_loaded_or_kept(home, tmp_path):
+    command = claude_command(tmp_path)
+    assert command[command.index("--setting-sources") + 1] == ""
+    assert "Write(./.claude/**)" in command
+    agent = Agent(writes=[{".claude": "x"}, {}])
+    seen = []
+    def command_fn(attempt, **kw):
+        seen.append((attempt / ".claude").exists())
+        return ["claude"]
+    solve(ENTRY, home=home, rounds=1, runner=agent, gate=Gate(), agent_command=command_fn, max_sessions=2)
+    assert seen == [False, False]
