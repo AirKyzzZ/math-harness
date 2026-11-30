@@ -18,6 +18,7 @@ from math_harness.solve.workspace import collect_seed, prepare_attempt
 GATE_TIMEOUT_S = 1800
 PRECHECK_TIMEOUT_S = 900
 MIN_CONTINUE_S = 180
+CHALLENGE_BROKEN = "challenge does not compile"
 FORBIDDEN = re.compile(r"\b(sorry|admit)\b")
 
 
@@ -102,7 +103,7 @@ def solve(
         if index == 1:
             broken = _challenge_error(attempt, entry, agent_runner)
             if broken:
-                result = RoundResult(index, "could_not_run", f"challenge does not compile: {broken}"[:300], None, 0.0, None)
+                result = RoundResult(index, "could_not_run", f"{CHALLENGE_BROKEN}: {broken}"[:300], None, 0.0, None)
                 results.append(result)
                 on_round(result)
                 break
