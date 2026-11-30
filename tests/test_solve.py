@@ -185,3 +185,12 @@ def test_early_exit_continues_in_the_same_workspace_and_files_carry_over(home):
     assert len(kickoffs) == 4 and kickoffs[1].startswith("You stopped")
     assert agent.cwds[0] == agent.cwds[1] != agent.cwds[2]
     assert (agent.cwds[2] / "search.py").read_text() == "print(1)"
+
+
+def test_bash_is_sandboxed_and_lean_mcp_is_opt_in(tmp_path):
+    command = claude_command(tmp_path, sandbox=True)
+    settings = json.loads(command[command.index("--settings") + 1])
+    assert settings["sandbox"]["enabled"] and not settings["sandbox"]["allowUnsandboxedCommands"]
+    assert "--mcp-config" not in command and "mcp__lean" not in command
+    with_mcp = claude_command(tmp_path, lean_mcp=True)
+    assert "--mcp-config" in with_mcp and "mcp__lean" in with_mcp

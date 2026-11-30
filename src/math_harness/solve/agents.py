@@ -1,5 +1,8 @@
+import json
 import re
 from pathlib import Path
+
+from math_harness.process import IS_WINDOWS
 
 KICKOFF = "Read PROMPT.md in the current directory and follow it exactly. Start now."
 CONTINUE = (
@@ -10,6 +13,7 @@ SAFE_COMMANDS = [
     "Bash(lake env lean:*)", "Bash(lake build:*)", "Bash(ls:*)", "Bash(grep:*)", "Bash(rg:*)",
     "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(python3:*)",
 ]
+SANDBOX = {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}}
 UNAVAILABLE = re.compile(
     r"usage limit|rate limit|quota|credit balance|not logged in|authentication|invalid api key|please run /login",
     re.IGNORECASE,
@@ -17,15 +21,20 @@ UNAVAILABLE = re.compile(
 
 
 def claude_command(
-    attempt: Path, model: str | None = None, packages: Path | None = None, kickoff: str = KICKOFF
+    attempt: Path,
+    model: str | None = None,
+    packages: Path | None = None,
+    kickoff: str = KICKOFF,
+    lean_mcp: bool = False,
+    sandbox: bool = not IS_WINDOWS,
 ) -> list[str]:
-    allowed = ["Read(./**)", "Edit(./**)", "Write(./**)", "mcp__lean", *SAFE_COMMANDS]
+    allowed = ["Read(./**)", "Edit(./**)", "Write(./**)", *SAFE_COMMANDS, *(["mcp__lean"] if lean_mcp else [])]
     if packages is not None:
         allowed.append(f"Read(/{packages.as_posix()}/**)")
     command = [
         "claude", "-p", kickoff,
         "--output-format", "stream-json", "--verbose",
-        "--mcp-config", str(attempt / ".mcp.json"), "--strict-mcp-config",
+        "--strict-mcp-config",
         "--tools", "Bash,Read,Edit,Write,Glob,Grep",
         "--allowedTools", *allowed,
         "--disallowedTools", "WebFetch", "WebSearch", "Task",
@@ -33,6 +42,11 @@ def claude_command(
         "--setting-sources", "project",
         "--no-session-persistence",
     ]
+    if lean_mcp:
+        # the lean MCP server runs outside the Bash sandbox and elaborates agent code, including #eval IO
+        command += ["--mcp-config", str(attempt / ".mcp.json")]
+    if sandbox:
+        command += ["--settings", json.dumps(SANDBOX)]
     if model:
         command += ["--model", model]
     return command
