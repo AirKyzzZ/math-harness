@@ -66,6 +66,8 @@ def home(fake_template):
 def test_theorem_name_uses_the_challenge_namespace():
     assert theorem_name("erdos_1", CHALLENGE) == "E.erdos_1"
     assert theorem_name("OEIS/1:conjecture", "theorem conjecture : True := by sorry") == "conjecture"
+    inlined = "section\nnamespace SimpleGraph\ndef d := 1\nend SimpleGraph\nend\n\nnamespace A.B\n\ntheorem t.v : True := by\n  sorry\n\nend A.B\n"
+    assert theorem_name("W/C:t.v", inlined) == "A.B.t.v"
 
 
 def test_sorry_in_comments_does_not_count_but_real_sorry_does():
