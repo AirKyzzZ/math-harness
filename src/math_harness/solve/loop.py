@@ -40,6 +40,13 @@ def has_open_goals(text: str) -> bool:
     return bool(FORBIDDEN.search(without_lines))
 
 
+def _write_reference(entry: dict, reference: Path) -> None:
+    reference.mkdir(parents=True, exist_ok=True)
+    (reference / "Challenge.lean").write_text(entry["challenge"], encoding="utf-8")
+    if entry.get("challenge_neg"):
+        (reference / "ChallengeNeg.lean").write_text(entry["challenge_neg"], encoding="utf-8")
+
+
 def _candidates(attempt: Path, entry: dict) -> list[tuple[str, str, str]]:
     pairs = [("Challenge.lean", "Solution.lean", entry["challenge"], "")]
     if entry.get("challenge_neg"):
@@ -108,7 +115,9 @@ def _judge(entry: dict, index: int, attempt: Path, outcome, home: Path, gate, ru
             last = RoundResult(index, "rejected", f"compile: {error}"[:300], theorem, outcome.duration_s, compiled.duration_s)
             continue
         try:
-            verdict = gate(attempt / challenge_name, attempt / solution_name, [theorem], "own", home=home, timeout_s=GATE_TIMEOUT_S)
+            reference = attempt.parent / "reference"
+            _write_reference(entry, reference)
+            verdict = gate(reference / challenge_name, attempt / solution_name, [theorem], "own", home=home, timeout_s=GATE_TIMEOUT_S)
         except GateCouldNotStart as exc:
             last = RoundResult(index, "could_not_check", str(exc)[:300], theorem, outcome.duration_s, None)
             continue

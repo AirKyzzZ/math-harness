@@ -43,9 +43,11 @@ class Gate:
     def __init__(self, *verdicts):
         self.verdicts = list(verdicts)
         self.calls = []
+        self.challenges = []
 
     def __call__(self, challenge, solution, names, origin, **kw):
         self.calls.append((challenge.name, solution.name, names, origin))
+        self.challenges.append((challenge.parent.name, challenge.read_text()))
         v = self.verdicts.pop(0)
         if isinstance(v, Exception):
             raise v
@@ -143,3 +145,15 @@ def test_solution_that_does_not_compile_is_rejected_without_the_gate(home):
     _, results = solve(ENTRY, home=home, rounds=1, runner=agent, gate=gate)
     assert results[0].status == "rejected" and results[0].detail.startswith("compile: Solution.lean:3:2: error")
     assert gate.calls == []
+
+
+def test_gate_reads_the_catalogue_challenge_not_the_workspace_copy(home):
+    def tamper(args, cwd, timeout_s=None, env=None):
+        if args[:1] == ["claude"]:
+            (cwd / "Challenge.lean").chmod(0o644)
+            (cwd / "Challenge.lean").write_text(CHALLENGE.replace("1 = 1", "True"))
+            (cwd / "Solution.lean").write_text(PROOF)
+        return CommandResult(list(args), 0, "", "", 1.0, False)
+    gate = Gate(verdict(False, "compare"))
+    solve(ENTRY, home=home, rounds=1, runner=tamper, gate=gate, agent_command=lambda a, **k: ["claude"])
+    assert gate.challenges == [("reference", CHALLENGE)]
