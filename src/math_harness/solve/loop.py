@@ -1,6 +1,7 @@
 import dataclasses
 import json
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -30,10 +31,19 @@ class RoundResult:
     check_s: float | None
 
 
-def theorem_name(entry_id: str, challenge: str) -> str:
-    short = entry_id.split(":", 1)[-1]
-    match = re.search(r"^namespace\s+(\S+)", challenge, re.M)
-    return f"{match.group(1)}.{short}" if match else short
+def theorem_name(entry_id: str, challenge: str, suffix: str = "") -> str:
+    short = entry_id.split(":", 1)[-1] + suffix
+    scopes: list[tuple[str, str]] = []
+    target = re.compile(rf"^(?:@\[[^\]]*\]\s*)?(?:private\s+)?(?:theorem|lemma)\s+{re.escape(short)}(?:\s|$)")
+    for line in challenge.splitlines():
+        if match := re.match(r"^(namespace|section)\b\s*(\S*)", line):
+            scopes.append((match.group(1), match.group(2)))
+        elif re.match(r"^end\b", line) and scopes:
+            scopes.pop()
+        elif target.match(line):
+            prefix = ".".join(name for kind, name in scopes if kind == "namespace")
+            return f"{prefix}.{short}" if prefix else short
+    return short
 
 
 def has_open_goals(text: str) -> bool:
@@ -61,7 +71,7 @@ def _candidates(attempt: Path, entry: dict) -> list[tuple[str, str, str]]:
         text = solution.read_text(encoding="utf-8")
         if text.strip() == challenge_text.strip() or has_open_goals(text):
             continue
-        found.append((challenge_name, solution_name, theorem_name(entry["id"], challenge_text) + suffix))
+        found.append((challenge_name, solution_name, theorem_name(entry["id"], challenge_text, suffix)))
     return found
 
 
@@ -97,6 +107,7 @@ def solve(
                 on_round(result)
                 break
         packages = (template / ".lake" / "packages").resolve()
+        _drop_agent_settings(attempt)
         outcome = agent_runner(agent_command(attempt, packages=packages), attempt, budget_s)
         for _ in range(max_sessions - 1):
             remaining = budget_s - outcome.duration_s
@@ -104,6 +115,7 @@ def solve(
                 break
             if agent_unavailable(outcome.returncode, outcome.stdout, outcome.stderr):
                 break
+            _drop_agent_settings(attempt)
             more = agent_runner(agent_command(attempt, packages=packages, kickoff=CONTINUE), attempt, remaining)
             outcome = dataclasses.replace(
                 more, stdout=outcome.stdout + more.stdout, stderr=outcome.stderr + more.stderr,
@@ -147,6 +159,14 @@ def _judge(entry: dict, index: int, attempt: Path, outcome, home: Path, gate, ru
             return RoundResult(index, "accepted", "", theorem, outcome.duration_s, verdict.duration_s)
         last = RoundResult(index, "rejected", f"{verdict.failed_step}: {verdict.detail[:250]}", theorem, outcome.duration_s, verdict.duration_s)
     return last
+
+
+def _drop_agent_settings(attempt: Path) -> None:
+    settings = attempt / ".claude"
+    if settings.is_symlink() or settings.is_file():
+        settings.unlink()
+    elif settings.is_dir():
+        shutil.rmtree(settings)
 
 
 def _challenge_error(attempt: Path, entry: dict, runner: CommandRunner) -> str | None:
