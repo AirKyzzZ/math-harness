@@ -18,9 +18,10 @@ def verdict(accepted, step=None):
 
 
 class Agent:
-    def __init__(self, writes=None, returncode=0, stderr="", compile_code=0):
+    def __init__(self, writes=None, returncode=0, stderr="", compile_code=0, challenge_code=0):
         self.writes = list(writes or [])
         self.compile_code = compile_code
+        self.challenge_code = challenge_code
         self.returncode = returncode
         self.stderr = stderr
         self.cwds = []
@@ -29,6 +30,8 @@ class Agent:
         if args[:2] == ["lake", "update"] or args[:3] == ["lake", "exe", "cache"]:
             return CommandResult(list(args), 0, "", "", 0.0, False)
         if args[:3] == ["lake", "env", "lean"]:
+            if args[3].startswith("Challenge"):
+                return CommandResult(list(args), self.challenge_code, "Challenge.lean:7:4: error: Invalid field", "", 1.0, False)
             out = "Solution.lean:3:2: error: unsolved goals" if self.compile_code else ""
             return CommandResult(list(args), self.compile_code, out, "", 1.0, False)
         self.cwds.append(cwd)
@@ -163,3 +166,10 @@ def test_notes_seed_the_first_round(home):
     agent = Agent()
     solve(ENTRY, home=home, rounds=1, runner=agent, gate=Gate(), notes="try n = pqr")
     assert (agent.cwds[0] / "NOTES.md").read_text() == "try n = pqr"
+
+
+def test_challenge_that_does_not_compile_stops_before_the_agent(home):
+    agent = Agent(challenge_code=1)
+    _, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=Gate())
+    assert [r.status for r in results] == ["could_not_run"]
+    assert "Invalid field" in results[0].detail and agent.cwds == []

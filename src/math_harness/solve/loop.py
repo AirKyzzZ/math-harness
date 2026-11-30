@@ -86,6 +86,13 @@ def solve(
         round_dir = run_dir / f"round{index}"
         prompt = build_prompt(entry, index, rounds, bool(entry.get("challenge_neg")))
         attempt = prepare_attempt(template, round_dir / "work", entry["challenge"], entry.get("challenge_neg"), seed, prompt)
+        if index == 1:
+            broken = _challenge_error(attempt, entry, agent_runner)
+            if broken:
+                result = RoundResult(index, "could_not_run", f"challenge does not compile: {broken}"[:300], None, 0.0, None)
+                results.append(result)
+                on_round(result)
+                break
         command = agent_command(attempt, packages=(template / ".lake" / "packages").resolve())
         outcome = agent_runner(command, attempt, budget_s)
         (round_dir / "agent.jsonl").write_text(outcome.stdout, encoding="utf-8")
@@ -126,6 +133,15 @@ def _judge(entry: dict, index: int, attempt: Path, outcome, home: Path, gate, ru
             return RoundResult(index, "accepted", "", theorem, outcome.duration_s, verdict.duration_s)
         last = RoundResult(index, "rejected", f"{verdict.failed_step}: {verdict.detail[:250]}", theorem, outcome.duration_s, verdict.duration_s)
     return last
+
+
+def _challenge_error(attempt: Path, entry: dict, runner: CommandRunner) -> str | None:
+    names = ["Challenge.lean"] + (["ChallengeNeg.lean"] if entry.get("challenge_neg") else [])
+    for name in names:
+        compiled = runner(["lake", "env", "lean", name], attempt, PRECHECK_TIMEOUT_S)
+        if compiled.returncode != 0 or compiled.timed_out:
+            return "timed out" if compiled.timed_out else _first_error(compiled.stdout + compiled.stderr)
+    return None
 
 
 def _first_error(output: str) -> str:
