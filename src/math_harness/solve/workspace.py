@@ -5,6 +5,8 @@ from pathlib import Path
 
 REMOTE_LEAN_TOOLS = "lean_leansearch,lean_loogle,lean_leanfinder,lean_hammer_premise"
 READ_ONLY = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
+HARNESS_FILES = {"Challenge.lean", "ChallengeNeg.lean", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "PROMPT.md", ".mcp.json"}
+MAX_CARRIED_BYTES = 1_000_000
 
 
 def _lakefile_with_shared_packages(template: Path, packages: str) -> str:
@@ -42,6 +44,9 @@ def prepare_attempt(
         frozen.chmod(READ_ONLY)
         (attempt / solution_name).write_text(seed.get(solution_name, text), encoding="utf-8")
     (attempt / "NOTES.md").write_text(seed.get("NOTES.md", ""), encoding="utf-8")
+    for name, text in seed.items():
+        if not (attempt / name).exists():
+            (attempt / name).write_text(text, encoding="utf-8")
     (attempt / "PROMPT.md").write_text(prompt, encoding="utf-8")
     mcp = {"mcpServers": {"lean": {"command": "uvx", "args": ["lean-lsp-mcp", "--lean-project-path", ".", "--disable-tools", REMOTE_LEAN_TOOLS]}}}
     (attempt / ".mcp.json").write_text(json.dumps(mcp, indent=2))
@@ -49,8 +54,12 @@ def prepare_attempt(
 
 
 def collect_seed(attempt: Path) -> dict[str, str]:
-    return {
-        name: (attempt / name).read_text(encoding="utf-8")
-        for name in ("Solution.lean", "SolutionNeg.lean", "NOTES.md")
-        if (attempt / name).is_file()
-    }
+    seed = {}
+    for path in sorted(attempt.iterdir()):
+        if path.name in HARNESS_FILES or not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_CARRIED_BYTES:
+            continue
+        try:
+            seed[path.name] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+    return seed

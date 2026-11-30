@@ -76,7 +76,7 @@ def test_sorry_in_comments_does_not_count_but_real_sorry_does():
 def test_accepted_on_round_two_stops_and_carries_notes(home):
     agent = Agent(writes=[{"NOTES.md": "tried simp"}, {"Solution.lean": PROOF}])
     gate = Gate(verdict(True))
-    run_dir, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=gate)
+    run_dir, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=gate, max_sessions=1)
     assert [r.status for r in results] == ["no_solution", "accepted"]
     assert gate.calls == [("Challenge.lean", "Solution.lean", ["E.erdos_1"], "own")]
     assert (agent.cwds[1] / "NOTES.md").read_text() == "tried simp"
@@ -103,7 +103,7 @@ def test_quota_error_stops_the_loop_as_could_not_run(home):
 def test_gate_rejection_and_could_not_check_are_distinct(home):
     agent = Agent(writes=[{"Solution.lean": PROOF}, {"Solution.lean": PROOF}])
     gate = Gate(verdict(False, "check_axioms"), GateCouldNotStart("timed out"))
-    _, results = solve(ENTRY, home=home, rounds=2, runner=agent, gate=gate)
+    _, results = solve(ENTRY, home=home, rounds=2, runner=agent, gate=gate, max_sessions=1)
     assert [r.status for r in results] == ["rejected", "could_not_check"]
 
 
@@ -173,3 +173,15 @@ def test_challenge_that_does_not_compile_stops_before_the_agent(home):
     _, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=Gate())
     assert [r.status for r in results] == ["could_not_run"]
     assert "Invalid field" in results[0].detail and agent.cwds == []
+
+
+def test_early_exit_continues_in_the_same_workspace_and_files_carry_over(home):
+    agent = Agent(writes=[{"search.py": "print(1)"}, {}, {}, {}, {}])
+    kickoffs = []
+    def command(attempt, **kw):
+        kickoffs.append(kw.get("kickoff", "start"))
+        return ["claude"]
+    solve(ENTRY, home=home, rounds=2, runner=agent, gate=Gate(), agent_command=command, max_sessions=2)
+    assert len(kickoffs) == 4 and kickoffs[1].startswith("You stopped")
+    assert agent.cwds[0] == agent.cwds[1] != agent.cwds[2]
+    assert (agent.cwds[2] / "search.py").read_text() == "print(1)"
