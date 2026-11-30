@@ -31,10 +31,19 @@ class RoundResult:
     check_s: float | None
 
 
-def theorem_name(entry_id: str, challenge: str) -> str:
-    short = entry_id.split(":", 1)[-1]
-    match = re.search(r"^namespace\s+(\S+)", challenge, re.M)
-    return f"{match.group(1)}.{short}" if match else short
+def theorem_name(entry_id: str, challenge: str, suffix: str = "") -> str:
+    short = entry_id.split(":", 1)[-1] + suffix
+    scopes: list[tuple[str, str]] = []
+    target = re.compile(rf"^(?:@\[[^\]]*\]\s*)?(?:private\s+)?(?:theorem|lemma)\s+{re.escape(short)}(?:\s|$)")
+    for line in challenge.splitlines():
+        if match := re.match(r"^(namespace|section)\b\s*(\S*)", line):
+            scopes.append((match.group(1), match.group(2)))
+        elif re.match(r"^end\b", line) and scopes:
+            scopes.pop()
+        elif target.match(line):
+            prefix = ".".join(name for kind, name in scopes if kind == "namespace")
+            return f"{prefix}.{short}" if prefix else short
+    return short
 
 
 def has_open_goals(text: str) -> bool:
@@ -62,7 +71,7 @@ def _candidates(attempt: Path, entry: dict) -> list[tuple[str, str, str]]:
         text = solution.read_text(encoding="utf-8")
         if text.strip() == challenge_text.strip() or has_open_goals(text):
             continue
-        found.append((challenge_name, solution_name, theorem_name(entry["id"], challenge_text) + suffix))
+        found.append((challenge_name, solution_name, theorem_name(entry["id"], challenge_text, suffix)))
     return found
 
 
