@@ -1,0 +1,145 @@
+import json
+import stat
+
+import pytest
+
+from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict
+from math_harness.process import CommandResult
+from math_harness.solve.agents import agent_unavailable, claude_command
+from math_harness.solve.loop import has_open_goals, solve, theorem_name
+
+CHALLENGE = "import Mathlib\n\nnamespace E\n\ntheorem erdos_1 : 1 = 1 := by\n  sorry\n\nend E\n"
+PROOF = "import Mathlib\n\nnamespace E\n\ntheorem erdos_1 : 1 = 1 := by\n  rfl\n\nend E\n"
+ENTRY = {"id": "erdos_1", "statement": ": 1 = 1", "challenge": CHALLENGE, "challenge_neg": None}
+
+
+def verdict(accepted, step=None):
+    return LeanVerdict(accepted, False, step, "detail", ["lake"], "tc", 3.0, {})
+
+
+class Agent:
+    def __init__(self, writes=None, returncode=0, stderr="", compile_code=0):
+        self.writes = list(writes or [])
+        self.compile_code = compile_code
+        self.returncode = returncode
+        self.stderr = stderr
+        self.cwds = []
+
+    def __call__(self, args, cwd, timeout_s=None, env=None):
+        if args[:2] == ["lake", "update"] or args[:3] == ["lake", "exe", "cache"]:
+            return CommandResult(list(args), 0, "", "", 0.0, False)
+        if args[:3] == ["lake", "env", "lean"]:
+            out = "Solution.lean:3:2: error: unsolved goals" if self.compile_code else ""
+            return CommandResult(list(args), self.compile_code, out, "", 1.0, False)
+        self.cwds.append(cwd)
+        if self.writes:
+            files = self.writes.pop(0)
+            for name, text in files.items():
+                (cwd / name).write_text(text)
+        return CommandResult(list(args), self.returncode, '{"type":"result"}', self.stderr, 5.0, False)
+
+
+class Gate:
+    def __init__(self, *verdicts):
+        self.verdicts = list(verdicts)
+        self.calls = []
+
+    def __call__(self, challenge, solution, names, origin, **kw):
+        self.calls.append((challenge.name, solution.name, names, origin))
+        v = self.verdicts.pop(0)
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+
+@pytest.fixture
+def home(fake_template):
+    (fake_template.template / ".lake" / "packages").mkdir(parents=True)
+    return fake_template.home
+
+
+def test_theorem_name_uses_the_challenge_namespace():
+    assert theorem_name("erdos_1", CHALLENGE) == "E.erdos_1"
+    assert theorem_name("OEIS/1:conjecture", "theorem conjecture : True := by sorry") == "conjecture"
+
+
+def test_sorry_in_comments_does_not_count_but_real_sorry_does():
+    assert not has_open_goals("-- no sorry here\n/- sorry -/\ntheorem t : True := trivial")
+    assert has_open_goals("theorem t : True := by\n  sorry")
+
+
+def test_accepted_on_round_two_stops_and_carries_notes(home):
+    agent = Agent(writes=[{"NOTES.md": "tried simp"}, {"Solution.lean": PROOF}])
+    gate = Gate(verdict(True))
+    run_dir, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=gate)
+    assert [r.status for r in results] == ["no_solution", "accepted"]
+    assert gate.calls == [("Challenge.lean", "Solution.lean", ["E.erdos_1"], "own")]
+    assert (agent.cwds[1] / "NOTES.md").read_text() == "tried simp"
+    assert len((run_dir / "rounds.jsonl").read_text().splitlines()) == 2
+
+
+def test_workspace_has_frozen_challenge_shared_packages_and_no_logs(home):
+    agent = Agent()
+    run_dir, _ = solve(ENTRY, home=home, rounds=1, runner=agent, gate=Gate())
+    work = agent.cwds[0]
+    assert not (work / "Challenge.lean").stat().st_mode & stat.S_IWUSR
+    packages = (home / "template" / ".lake" / "packages").resolve().as_posix()
+    assert f'packagesDir = "{packages}"' in (work / "lakefile.toml").read_text()
+    assert json.loads((work / "lake-manifest.json").read_text())["packagesDir"] == packages
+    assert not list(work.glob("*.jsonl")) and (run_dir / "round1" / "agent.jsonl").is_file()
+
+
+def test_quota_error_stops_the_loop_as_could_not_run(home):
+    agent = Agent(returncode=1, stderr="Claude AI usage limit reached")
+    _, results = solve(ENTRY, home=home, rounds=3, runner=agent, gate=Gate())
+    assert [r.status for r in results] == ["could_not_run"]
+
+
+def test_gate_rejection_and_could_not_check_are_distinct(home):
+    agent = Agent(writes=[{"Solution.lean": PROOF}, {"Solution.lean": PROOF}])
+    gate = Gate(verdict(False, "check_axioms"), GateCouldNotStart("timed out"))
+    _, results = solve(ENTRY, home=home, rounds=2, runner=agent, gate=gate)
+    assert [r.status for r in results] == ["rejected", "could_not_check"]
+
+
+def test_negation_is_checked_against_the_negated_challenge(home):
+    neg = CHALLENGE.replace("erdos_1 :", "erdos_1_neg :")
+    entry = {**ENTRY, "challenge_neg": neg}
+    agent = Agent(writes=[{"SolutionNeg.lean": neg.replace("sorry", "rfl")}])
+    gate = Gate(verdict(True))
+    _, results = solve(entry, home=home, rounds=1, runner=agent, gate=gate)
+    assert results[0].status == "accepted"
+    assert gate.calls[0][:3] == ("ChallengeNeg.lean", "SolutionNeg.lean", ["E.erdos_1_neg"])
+
+
+def test_claude_command_disables_web_and_uses_dont_ask(tmp_path):
+    command = claude_command(tmp_path)
+    assert "--permission-mode" in command and command[command.index("--permission-mode") + 1] == "dontAsk"
+    tools = command[command.index("--tools") + 1]
+    assert "WebFetch" not in tools and "WebSearch" not in tools
+
+
+def test_agent_unavailable_only_on_failure():
+    assert agent_unavailable(0, "", "usage limit") is None
+    assert agent_unavailable(1, "", "Error: usage limit reached") == "Error: usage limit reached"
+    assert agent_unavailable(1, "", "some lean error") is None
+
+
+def test_claude_permissions_are_scoped(tmp_path):
+    packages = tmp_path / "pkgs"
+    command = claude_command(tmp_path, packages=packages)
+    allowed = command[command.index("--allowedTools") + 1 : command.index("--disallowedTools")]
+    assert "Bash(lake:*)" not in allowed and "Bash(find:*)" not in allowed and "Bash(sed:*)" not in allowed
+    assert "Bash(lake env lean:*)" in allowed
+    assert "Read" not in allowed and "Edit" not in allowed and "Write" not in allowed
+    assert f"Read(/{packages.as_posix()}/**)" in allowed and "Edit(./**)" in allowed and "Grep" not in allowed
+    disallowed = command[command.index("--disallowedTools") + 1 : command.index("--permission-mode")]
+    assert {"WebFetch", "WebSearch"} <= set(disallowed)
+
+
+def test_solution_that_does_not_compile_is_rejected_without_the_gate(home):
+    agent = Agent(writes=[{"Solution.lean": PROOF}], compile_code=1)
+    gate = Gate()
+    _, results = solve(ENTRY, home=home, rounds=1, runner=agent, gate=gate)
+    assert results[0].status == "rejected" and results[0].detail.startswith("compile: Solution.lean:3:2: error")
+    assert gate.calls == []
