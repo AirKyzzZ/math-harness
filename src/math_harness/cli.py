@@ -186,6 +186,7 @@ def solve_problem(
     problem_id: str = typer.Argument(..., help="Catalogue id, as shown by `mh list`."),
     rounds: int = typer.Option(3, "--rounds", min=1, help="Maximum agent rounds."),
     budget: int = typer.Option(20, "--budget", min=1, help="Minutes per agent round."),
+    notes: Path | None = typer.Option(None, "--notes", exists=True, dir_okay=False, help="Seed NOTES.md for round 1."),
 ) -> None:
     console = Console()
     try:
@@ -205,7 +206,10 @@ def solve_problem(
         console.print(f"round {result.round}: [{style}]{result.status}[/{style}] ({result.agent_s / 60:.1f} min){detail}")
 
     try:
-        run_dir, results = solve(entry, home=mh_home(), rounds=rounds, budget_s=budget * 60, on_round=show)
+        run_dir, results = solve(
+            entry, home=mh_home(), rounds=rounds, budget_s=budget * 60, on_round=show,
+            notes=notes.read_text(encoding="utf-8") if notes else "",
+        )
     except TemplateSetupError as exc:
         console.print(f"[red]could not start:[/red] {sanitize(str(exc))}")
         raise typer.Exit(2)

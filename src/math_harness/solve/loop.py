@@ -73,6 +73,7 @@ def solve(
     gate: Callable[..., LeanVerdict] = run_lean_gate,
     agent_command: Callable[..., list[str]] = claude_command,
     on_round: Callable[[RoundResult], None] = lambda _: None,
+    notes: str = "",
 ) -> tuple[Path, list[RoundResult]]:
     template = ensure_template(home, with_elan_on_path(runner))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -80,7 +81,7 @@ def solve(
     run_dir.mkdir(parents=True)
     agent_runner = with_elan_on_path(runner)
     results: list[RoundResult] = []
-    seed: dict[str, str] = {}
+    seed: dict[str, str] = {"NOTES.md": notes} if notes else {}
     for index in range(1, rounds + 1):
         round_dir = run_dir / f"round{index}"
         prompt = build_prompt(entry, index, rounds, bool(entry.get("challenge_neg")))

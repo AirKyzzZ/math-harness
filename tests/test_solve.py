@@ -157,3 +157,9 @@ def test_gate_reads_the_catalogue_challenge_not_the_workspace_copy(home):
     gate = Gate(verdict(False, "compare"))
     solve(ENTRY, home=home, rounds=1, runner=tamper, gate=gate, agent_command=lambda a, **k: ["claude"])
     assert gate.challenges == [("reference", CHALLENGE)]
+
+
+def test_notes_seed_the_first_round(home):
+    agent = Agent()
+    solve(ENTRY, home=home, rounds=1, runner=agent, gate=Gate(), notes="try n = pqr")
+    assert (agent.cwds[0] / "NOTES.md").read_text() == "try n = pqr"
