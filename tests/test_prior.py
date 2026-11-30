@@ -1,4 +1,6 @@
-from math_harness.solve.prior import erdos_status, prior_work, upstream_category
+import json
+
+from math_harness.solve.prior import FC_SEARCH, erdos_status, prior_work, upstream_category
 
 FC = """namespace A
 @[category research solved, AMS 5, formal_proof using lean4 at "x"]
@@ -9,6 +11,7 @@ theorem u : True := by
   sorry
 end A
 """
+NO_PRS = json.dumps({"items": []})
 YAML = '- number: "700"\n  prize: "no"\n  status:\n    state: "open"\n- number: "701"\n  status:\n    state: "proved"\n'
 
 
@@ -24,7 +27,17 @@ def test_erdos_status():
 
 def test_prior_work_flags_solved_upstream_and_network_failures():
     entry = {"id": "W/C:t.v", "problem": "W/C", "signals": {"source": "W"}}
-    assert prior_work(entry, lambda url: FC) == {"fc_category": "research solved", "new": False}
-    assert prior_work(entry, lambda url: None) == {"fc_category": "unknown", "new": False}
+    fetch = lambda url: NO_PRS if url.startswith(FC_SEARCH) else FC
+    assert prior_work(entry, fetch) == {"fc_category": "research solved", "open_claims": [], "new": False}
+    assert prior_work(entry, lambda url: None) == {"fc_category": "unknown", "open_claims": ["unknown"], "new": False}
     erdos = {"id": "u", "problem": "700", "signals": {"source": "ErdosProblems"}}
-    assert prior_work(erdos, lambda url: FC if url.endswith(".lean") else YAML)["new"] is True
+    fetch = lambda url: NO_PRS if url.startswith(FC_SEARCH) else FC if url.endswith(".lean") else YAML
+    assert prior_work(erdos, fetch)["new"] is True
+
+
+def test_an_open_upstream_pr_claiming_a_result_means_not_new():
+    items = [{"number": 8494, "title": "feat(W/C): prove conjecture 84"}, {"number": 9, "title": "chore(W/C): fix docstring"}]
+    erdos = {"id": "u", "problem": "700", "signals": {"source": "ErdosProblems"}}
+    fetch = lambda url: json.dumps({"items": items}) if url.startswith(FC_SEARCH) else FC if url.endswith(".lean") else YAML
+    report = prior_work(erdos, fetch)
+    assert report["open_claims"] == ["#8494 feat(W/C): prove conjecture 84"] and report["new"] is False

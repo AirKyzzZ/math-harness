@@ -214,7 +214,8 @@ def _round_printer(console: Console, prefix: str = "") -> Callable[[RoundResult]
 
 
 def _upstream(prior: dict) -> str:
-    return ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in prior.items() if k != "new")
+    shown = {k: "; ".join(v) or "none" if isinstance(v, list) else v for k, v in prior.items() if k != "new"}
+    return ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in shown.items())
 
 
 def _review(entry: dict, run_dir: Path, final: RoundResult) -> dict:
