@@ -34,8 +34,8 @@ def mark_ready(home: Path) -> None:
 
 def test_check_order(tmp_path):
     checks = run_doctor(tmp_path, PlatformInfo("linux", True), which=all_present, runner=ok_runner, free_bytes=lambda _: BIG)
-    assert [c.name for c in checks] == ["python", "elan", "verification workspace", "disk", "sandbox", "claude CLI", "codex CLI"]
-    assert [c.required for c in checks] == [True, True, True, True, False, False, False]
+    assert [c.name for c in checks] == ["python", "elan", "verification workspace", "disk", "sandbox", "claude CLI", "codex CLI", "agy CLI"]
+    assert [c.required for c in checks] == [True, True, True, True, False, False, False, False]
 
 
 def test_missing_elan_is_required_failure(tmp_path):
@@ -87,7 +87,7 @@ def test_agent_clis_use_version_only_with_a_timeout(tmp_path):
 
     checks = run_doctor(tmp_path, PlatformInfo("macos", False), which=all_present, runner=recording, free_bytes=lambda _: BIG)
     assert by_name(checks, "claude CLI").ok and by_name(checks, "claude CLI").detail == "1.0.0"
-    assert sorted(calls) == [(["/usr/bin/claude", "--version"], 10), (["/usr/bin/codex", "--version"], 10)]
+    assert sorted(calls) == [(["/usr/bin/agy", "--version"], 10), (["/usr/bin/claude", "--version"], 10), (["/usr/bin/codex", "--version"], 10)]
 
 
 def test_agent_cli_version_timeout_is_optional_failure(tmp_path):
