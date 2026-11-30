@@ -223,10 +223,13 @@ def _cites(chunk: Chunk, names: set[str]) -> bool:
 def _assemble(
     chunks: list[Chunk], target: Chunk, target_text: str, library: "HelperLibrary | None" = None, imports: Iterable[str] = ()
 ) -> str:
-    body, dropped = [], set()
+    body, dropped, past_target = [], set(), False
     for chunk in chunks:
         if chunk is target:
             body.append(target_text)
+            past_target = True
+        elif chunk.kind == "example" or (past_target and chunk.kind is not None):
+            continue
         elif chunk.is_sorry or (chunk.kind in ("theorem", "lemma") and _cites(chunk, dropped)):
             dropped.update([chunk.name] if chunk.name else [])
         else:

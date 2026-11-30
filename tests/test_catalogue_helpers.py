@@ -128,10 +128,10 @@ def test_no_library_means_no_prelude():
 
 def test_proved_lemmas_citing_a_dropped_sorry_statement_are_dropped():
     src = (
-        "@[category research open, AMS 11]\ntheorem erdos_1 : 1 = 1 := by\n  sorry\n\n"
         "@[category research solved, AMS 11]\ntheorem erdos_1.variants.aux : 2 = 2 := by\n  sorry\n\n"
         "theorem uses_aux : 2 = 2 := erdos_1.variants.aux\n\ntheorem uses_uses : 2 = 2 := uses_aux\n\n"
-        "theorem fine : 3 = 3 := rfl\n"
+        "theorem fine : 3 = 3 := rfl\n\n"
+        "@[category research open, AMS 11]\ntheorem erdos_1 : 1 = 1 := by\n  sorry\n"
     )
     c = {s.id: s for s in extract_statements(src, "1")}["erdos_1"].challenge
     assert "uses_aux" not in c and "uses_uses" not in c and "theorem fine" in c
@@ -198,3 +198,14 @@ def test_instances_about_mathlib_types_come_with_their_module():
     lib = HelperLibrary({"FormalConjecturesForMathlib.T": src, "FormalConjecturesForMathlib.U": "instance : Inhabited ℕ := ⟨0⟩\n"})
     out = lib.prelude("theorem t : Dense' ∅ := sorry")
     assert "instance : Nonempty" in out and "Inhabited" not in out
+
+
+def test_examples_and_declarations_after_the_target_are_dropped():
+    src = (
+        "namespace E\n\ndef d : Nat := 1\n\nexample : d = 1 := by simp [d]\n\n"
+        "@[category research open, AMS 11]\ntheorem erdos_1 : d = 1 := by\n  sorry\n\n"
+        "theorem sanity : d = 1 := by simp\n\nend E\n"
+    )
+    (s,) = extract_statements(src, "1")
+    assert "def d" in s.challenge and "example" not in s.challenge and "sanity" not in s.challenge
+    assert s.challenge.rstrip().endswith("end E")
