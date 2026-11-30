@@ -25,6 +25,7 @@ PIPELINE = (
     "check_axioms",
 )
 NO_SANDBOX_FLAG = "--inadvisably-no-sandbox"
+INFRA_STEPS = ("resolve_dependencies", "build_challenge", "export_challenge")
 
 
 class GateCouldNotStart(RuntimeError):
@@ -90,10 +91,7 @@ def _first_failure(report: object) -> tuple[str, str] | None:
 
 def verdict_from_result(result: CommandResult) -> LeanVerdict:
     if result.timed_out:
-        return LeanVerdict(
-            False, False, "timeout", f"lake comparator timed out after {result.duration_s:.0f}s",
-            result.args, LEAN_TOOLCHAIN, result.duration_s, {},
-        )
+        raise GateCouldNotStart(f"lake comparator timed out after {result.duration_s:.0f}s, no verdict")
     if result.returncode in (2, 127):
         raise GateCouldNotStart(result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}")
     try:
@@ -108,6 +106,10 @@ def verdict_from_result(result: CommandResult) -> LeanVerdict:
     failure = _first_failure(parsed.get("report"))
     accepted = result.returncode == 0 and parsed.get("judgement") == "accepted" and failure is None
     failed_step, detail = failure if failure else (None, "")
+    report = parsed.get("report")
+    step = report.get(failed_step) if isinstance(report, Mapping) and failed_step in INFRA_STEPS else None
+    if isinstance(step, Mapping) and step.get("judgement") == "failure":
+        raise GateCouldNotStart(f"{failed_step} failed before the solution was judged: {detail}")
     if not accepted and failed_step is None:
         failed_step, detail = "report", f"comparator exit {result.returncode}, judgement {parsed.get('judgement')!r}"
     return LeanVerdict(
