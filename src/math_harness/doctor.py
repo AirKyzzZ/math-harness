@@ -118,6 +118,7 @@ def run_doctor(
         _check_sandbox(platform),
         _check_agent_cli("claude", which, runner),
         _check_agent_cli("codex", which, runner),
+        _check_agent_cli("agy", which, runner),
     ]
 
 
