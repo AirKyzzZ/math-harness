@@ -52,3 +52,34 @@ def test_list_hides_formalized_and_respects_limit(tmp_path, monkeypatch):
 def test_missing_catalogue_exits_2(tmp_path, monkeypatch):
     result = run(monkeypatch, tmp_path / "missing.json")
     assert result.exit_code == 2 and "catalogue" in result.stdout.lower()
+
+
+def test_solve_unknown_id_exits_2(tmp_path, monkeypatch):
+    path = write(tmp_path, [entry("erdos_1", "open", 1.0)])
+    monkeypatch.setattr(cli, "CATALOGUE_FILE", path)
+    result = CliRunner().invoke(cli.app, ["solve", "erdos_999"])
+    assert result.exit_code == 2 and "erdos_999" in result.stdout
+
+
+def test_solve_reports_rounds_and_never_says_solved(tmp_path, monkeypatch):
+    from math_harness.solve.loop import RoundResult
+
+    e = {**entry("erdos_1", "open", 1.0), "statement": "x", "challenge": "c", "challenge_neg": None}
+    monkeypatch.setattr(cli, "CATALOGUE_FILE", write(tmp_path, [e]))
+
+    def fake_solve(entry, *, home, rounds, budget_s, on_round, **kw):
+        r = RoundResult(1, "accepted", "", "E.erdos_1", 10.0, 3.0)
+        on_round(r)
+        return tmp_path / "run", [r]
+
+    (tmp_path / "run").mkdir()
+    monkeypatch.setattr(cli, "solve", fake_solve)
+    monkeypatch.setattr(cli, "prior_work", lambda entry: {"fc_category": "research open", "new": True})
+    result = CliRunner().invoke(cli.app, ["solve", "erdos_1", "--rounds", "1"], env={"COLUMNS": "160"})
+    assert result.exit_code == 0
+    assert "verified candidate" in result.stdout and "solved" not in result.stdout.replace("unsolved", "")
+    assert "upstream still open" in result.stdout and (tmp_path / "run" / "review.json").is_file()
+
+    monkeypatch.setattr(cli, "prior_work", lambda entry: {"fc_category": "research solved", "new": False})
+    result = CliRunner().invoke(cli.app, ["solve", "erdos_1", "--rounds", "1"], env={"COLUMNS": "160"})
+    assert "not shown to be new" in result.stdout

@@ -1,4 +1,5 @@
 import dataclasses
+import functools
 import json
 from enum import Enum
 from pathlib import Path
@@ -11,6 +12,9 @@ from rich.text import Text
 
 from math_harness import __version__
 from math_harness.catalogue.store import CATALOGUE_FILE, CatalogueError, load_catalogue
+from math_harness.solve.agents import claude_command
+from math_harness.solve.loop import RoundResult, solve
+from math_harness.solve.prior import prior_work
 from math_harness.doctor import DoctorCheck, apply_fixes, run_doctor
 from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, SandboxUnavailable, run_lean_gate
 from math_harness.lean.workspace import TemplateSetupError, mh_home
@@ -178,4 +182,52 @@ def list_problems(
         f"[dim]{len(entries)} entries, formal-conjectures {str(doc.get('fc_revision', '?'))[:7]}. "
         "The score is a sort key, not a chance of success.[/dim]"
     )
+
+
+@app.command(name="solve", help="Run agent rounds on one catalogue statement, judged only by the Lean gate.")
+def solve_problem(
+    problem_id: str = typer.Argument(..., help="Catalogue id, as shown by `mh list`."),
+    rounds: int = typer.Option(3, "--rounds", min=1, help="Maximum agent rounds."),
+    budget: int = typer.Option(20, "--budget", min=1, help="Minutes per agent round."),
+    notes: Path | None = typer.Option(None, "--notes", exists=True, dir_okay=False, help="Seed NOTES.md for round 1."),
+    lean_mcp: bool = typer.Option(False, "--lean-mcp", help="Give the agent the Lean MCP server, which runs outside the sandbox."),
+) -> None:
+    console = Console()
+    try:
+        entries = {e["id"]: e for e in load_catalogue(CATALOGUE_FILE)["entries"]}
+    except CatalogueError as exc:
+        console.print(f"[red]could not load the catalogue:[/red] {sanitize(str(exc))}")
+        raise typer.Exit(2)
+    entry = entries.get(problem_id)
+    if entry is None:
+        console.print(f"[red]unknown catalogue id[/red] {sanitize(problem_id)}, see `mh list`")
+        raise typer.Exit(2)
+    styles = {"accepted": "green", "rejected": "red", "no_solution": "yellow", "could_not_check": "yellow", "could_not_run": "red"}
+
+    def show(result: RoundResult) -> None:
+        style = styles.get(result.status, "white")
+        detail = f" {sanitize(result.detail)}" if result.detail else ""
+        console.print(f"round {result.round}: [{style}]{result.status}[/{style}] ({result.agent_s / 60:.1f} min){detail}")
+
+    try:
+        run_dir, results = solve(
+            entry, home=mh_home(), rounds=rounds, budget_s=budget * 60, on_round=show,
+            notes=notes.read_text(encoding="utf-8") if notes else "",
+            agent_command=functools.partial(claude_command, lean_mcp=lean_mcp),
+        )
+    except TemplateSetupError as exc:
+        console.print(f"[red]could not start:[/red] {sanitize(str(exc))}")
+        raise typer.Exit(2)
+    final = results[-1]
+    if final.status == "accepted":
+        prior = prior_work(entry)
+        (run_dir / "review.json").write_text(json.dumps({"theorem": final.theorem, "prior_work": prior}, indent=2))
+        console.print(f"[green]verified candidate[/green] {sanitize(final.theorem or '')}: the Lean gate accepted it.")
+        upstream = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in prior.items() if k != "new")
+        if prior["new"]:
+            console.print(f"upstream still open ({sanitize(upstream)}). Unaudited: no vacuity or cross-model check yet.")
+        else:
+            console.print(f"[yellow]not shown to be new[/yellow] ({sanitize(upstream)}).")
+    console.print(f"[dim]logs and workspaces: {sanitize(str(run_dir))}[/dim]")
+    raise typer.Exit(0 if final.status == "accepted" else 1)
 
