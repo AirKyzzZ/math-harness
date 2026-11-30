@@ -19,14 +19,16 @@ def build(fc: Path, ep: Path, out: Path) -> dict:
     records = {str(p["number"]): p for p in yaml.safe_load((ep / "data" / "problems.yaml").read_text())}
     out.mkdir(parents=True, exist_ok=True)
     entries = []
-    for path in sorted((fc / "FormalConjectures" / "ErdosProblems").glob("*.lean"), key=lambda p: (len(p.stem), p.stem)):
-        if not path.stem.isdigit():
-            continue
-        for stmt in extract_statements(path.read_text(encoding="utf-8"), path.stem):
-            sig = signals(stmt, records.get(path.stem))
+    root = fc / "FormalConjectures"
+    for path in sorted(root.rglob("*.lean")):
+        source = path.relative_to(root).parts[0]
+        erdos = source == "ErdosProblems" and path.stem.isdigit()
+        problem = path.stem if erdos else str(path.relative_to(root).with_suffix(""))
+        for stmt in extract_statements(path.read_text(encoding="utf-8"), problem):
+            sig = signals(stmt, records.get(path.stem) if erdos else None, source=source)
             entries.append(
                 {
-                    "id": stmt.id,
+                    "id": stmt.id if erdos else f"{problem}:{stmt.id}",
                     "problem": stmt.problem,
                     "statement": stmt.statement,
                     "signals": sig,
