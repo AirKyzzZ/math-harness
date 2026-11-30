@@ -7,6 +7,7 @@ Your working directory is a Lean 4 project pinned to the toolchain in `lean-tool
 - Keep the challenge's `import` lines. You may add `import Mathlib.<Module>` lines for specific modules.
 - Check your work with `lake env lean Solution.lean` and the Lean MCP tools if they are available.
 - You may run computer searches with `python3` scripts in your directory, for example to look for a counterexample. A counterexample must then be checked inside Lean with `decide`, `norm_num` or explicit computation, never `native_decide`.
+- Shell: run one plain command per Bash call (`python3 file.py`, `cc -O3 -o x x.c`, `./x`, `timeout 600 ./x`, `lake env lean ...`). Loops, subshells, `&&` chains with redirects, heredocs, background jobs and `sed -i` are refused: write scripts and edits with the file tools instead. Only the Python standard library is installed (no networkx, numpy or nauty); write C for heavy searches.
 
 ### What counts as a resolution
 A `Solution.lean` that compiles with no errors and no `sorry`, `admit`, new `axiom`, `native_decide`, `implemented_by`, `extern`, `unsafe` or `opaque` tricks, leaves the statement unchanged, and whose target theorem depends only on `propext`, `Classical.choice` and `Quot.sound`. It will be checked independently with `lake comparator`. Your own claim of success is ignored: only that check counts.
