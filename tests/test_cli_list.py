@@ -72,7 +72,14 @@ def test_solve_reports_rounds_and_never_says_solved(tmp_path, monkeypatch):
         on_round(r)
         return tmp_path / "run", [r]
 
+    (tmp_path / "run").mkdir()
     monkeypatch.setattr(cli, "solve", fake_solve)
+    monkeypatch.setattr(cli, "prior_work", lambda entry: {"fc_category": "research open", "new": True})
     result = CliRunner().invoke(cli.app, ["solve", "erdos_1", "--rounds", "1"], env={"COLUMNS": "160"})
     assert result.exit_code == 0
     assert "verified candidate" in result.stdout and "solved" not in result.stdout.replace("unsolved", "")
+    assert "upstream still open" in result.stdout and (tmp_path / "run" / "review.json").is_file()
+
+    monkeypatch.setattr(cli, "prior_work", lambda entry: {"fc_category": "research solved", "new": False})
+    result = CliRunner().invoke(cli.app, ["solve", "erdos_1", "--rounds", "1"], env={"COLUMNS": "160"})
+    assert "not shown to be new" in result.stdout
