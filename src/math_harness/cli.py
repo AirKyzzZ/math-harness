@@ -1,6 +1,10 @@
 import dataclasses
 import functools
 import json
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 
@@ -13,7 +17,7 @@ from rich.text import Text
 from math_harness import __version__
 from math_harness.catalogue.store import CATALOGUE_FILE, CatalogueError, load_catalogue
 from math_harness.solve.agents import claude_command
-from math_harness.solve.loop import RoundResult, solve
+from math_harness.solve.loop import CHALLENGE_BROKEN, RoundResult, solve
 from math_harness.solve.prior import prior_work
 from math_harness.doctor import DoctorCheck, apply_fixes, run_doctor
 from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, SandboxUnavailable, run_lean_gate
@@ -184,6 +188,41 @@ def list_problems(
     )
 
 
+ROUND_STYLES = {"accepted": "green", "rejected": "red", "no_solution": "yellow", "could_not_check": "yellow", "could_not_run": "red"}
+
+
+def _catalogue_entries(console: Console, ids: list[str]) -> list[dict]:
+    try:
+        entries = {e["id"]: e for e in load_catalogue(CATALOGUE_FILE)["entries"]}
+    except CatalogueError as exc:
+        console.print(f"[red]could not load the catalogue:[/red] {sanitize(str(exc))}")
+        raise typer.Exit(2)
+    unknown = [i for i in ids if i not in entries]
+    if unknown:
+        console.print(f"[red]unknown catalogue id[/red] {sanitize(', '.join(unknown))}, see `mh list`")
+        raise typer.Exit(2)
+    return [entries[i] for i in ids]
+
+
+def _round_printer(console: Console, prefix: str = "") -> Callable[[RoundResult], None]:
+    def show(result: RoundResult) -> None:
+        style = ROUND_STYLES.get(result.status, "white")
+        detail = f" {sanitize(result.detail)}" if result.detail else ""
+        console.print(f"{prefix}round {result.round}: [{style}]{result.status}[/{style}] ({result.agent_s / 60:.1f} min){detail}")
+
+    return show
+
+
+def _upstream(prior: dict) -> str:
+    return ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in prior.items() if k != "new")
+
+
+def _review(entry: dict, run_dir: Path, final: RoundResult) -> dict:
+    prior = prior_work(entry)
+    (run_dir / "review.json").write_text(json.dumps({"theorem": final.theorem, "prior_work": prior}, indent=2))
+    return prior
+
+
 @app.command(name="solve", help="Run agent rounds on one catalogue statement, judged only by the Lean gate.")
 def solve_problem(
     problem_id: str = typer.Argument(..., help="Catalogue id, as shown by `mh list`."),
@@ -193,25 +232,11 @@ def solve_problem(
     lean_mcp: bool = typer.Option(False, "--lean-mcp", help="Give the agent the Lean MCP server, which runs outside the sandbox."),
 ) -> None:
     console = Console()
-    try:
-        entries = {e["id"]: e for e in load_catalogue(CATALOGUE_FILE)["entries"]}
-    except CatalogueError as exc:
-        console.print(f"[red]could not load the catalogue:[/red] {sanitize(str(exc))}")
-        raise typer.Exit(2)
-    entry = entries.get(problem_id)
-    if entry is None:
-        console.print(f"[red]unknown catalogue id[/red] {sanitize(problem_id)}, see `mh list`")
-        raise typer.Exit(2)
-    styles = {"accepted": "green", "rejected": "red", "no_solution": "yellow", "could_not_check": "yellow", "could_not_run": "red"}
-
-    def show(result: RoundResult) -> None:
-        style = styles.get(result.status, "white")
-        detail = f" {sanitize(result.detail)}" if result.detail else ""
-        console.print(f"round {result.round}: [{style}]{result.status}[/{style}] ({result.agent_s / 60:.1f} min){detail}")
+    entry = _catalogue_entries(console, [problem_id])[0]
 
     try:
         run_dir, results = solve(
-            entry, home=mh_home(), rounds=rounds, budget_s=budget * 60, on_round=show,
+            entry, home=mh_home(), rounds=rounds, budget_s=budget * 60, on_round=_round_printer(console),
             notes=notes.read_text(encoding="utf-8") if notes else "",
             agent_command=functools.partial(claude_command, lean_mcp=lean_mcp),
         )
@@ -220,10 +245,9 @@ def solve_problem(
         raise typer.Exit(2)
     final = results[-1]
     if final.status == "accepted":
-        prior = prior_work(entry)
-        (run_dir / "review.json").write_text(json.dumps({"theorem": final.theorem, "prior_work": prior}, indent=2))
+        prior = _review(entry, run_dir, final)
         console.print(f"[green]verified candidate[/green] {sanitize(final.theorem or '')}: the Lean gate accepted it.")
-        upstream = ", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in prior.items() if k != "new")
+        upstream = _upstream(prior)
         if prior["new"]:
             console.print(f"upstream still open ({sanitize(upstream)}). Unaudited: no vacuity or cross-model check yet.")
         else:
@@ -231,3 +255,72 @@ def solve_problem(
     console.print(f"[dim]logs and workspaces: {sanitize(str(run_dir))}[/dim]")
     raise typer.Exit(0 if final.status == "accepted" else 1)
 
+
+
+def _queue_ids(ids: list[str], from_file: Path | None) -> list[str]:
+    listed = from_file.read_text(encoding="utf-8").splitlines() if from_file else []
+    return ids + [line.strip() for line in listed if line.strip() and not line.strip().startswith("#")]
+
+
+@app.command(name="run", help="Solve a queue of catalogue statements, skipping any no longer open upstream.")
+def run_queue(
+    ids: list[str] = typer.Argument(None, help="Catalogue ids, as shown by `mh list`."),
+    from_file: Path | None = typer.Option(None, "--from", exists=True, dir_okay=False, help="File with one id per line, # for comments."),
+    jobs: int = typer.Option(1, "--jobs", min=1, help="Entries to run in parallel."),
+    rounds: int = typer.Option(3, "--rounds", min=1, help="Maximum agent rounds per entry."),
+    budget: int = typer.Option(20, "--budget", min=1, help="Minutes per agent round."),
+    lean_mcp: bool = typer.Option(False, "--lean-mcp", help="Give the agent the Lean MCP server, which runs outside the sandbox."),
+) -> None:
+    console = Console()
+    queue = _queue_ids(ids or [], from_file)
+    if not queue:
+        console.print("[red]no catalogue ids given[/red], pass ids or --from FILE")
+        raise typer.Exit(2)
+    entries = _catalogue_entries(console, queue)
+    home = mh_home()
+    log_dir = home / "runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    stop = threading.Event()
+    agent_command = functools.partial(claude_command, lean_mcp=lean_mcp)
+
+    def run_one(entry: dict) -> dict:
+        record: dict = {"id": entry["id"], "status": "not_started", "final": None, "run_dir": None, "prior": None}
+        if stop.is_set():
+            return record
+        prior = prior_work(entry)
+        record["prior"] = prior
+        if not prior["new"]:
+            record.update(status="skipped_upstream", reason=_upstream(prior))
+            console.print(f"{sanitize(entry['id'])}: [yellow]skipped[/yellow], not open upstream ({sanitize(record['reason'])})")
+        else:
+            try:
+                run_dir, results = solve(
+                    entry, home=home, rounds=rounds, budget_s=budget * 60, agent_command=agent_command,
+                    on_round=_round_printer(console, f"{sanitize(entry['id'])} "),
+                )
+            except TemplateSetupError as exc:
+                stop.set()
+                record.update(status="could_not_start", reason=str(exc))
+            else:
+                final = results[-1]
+                record.update(status="ran", final=final.status, run_dir=str(run_dir))
+                if final.status == "accepted":
+                    record["prior"] = _review(entry, run_dir, final)
+                elif final.status == "could_not_run" and not final.detail.startswith(CHALLENGE_BROKEN):
+                    stop.set()
+                    record["reason"] = final.detail
+        with lock, open(log_dir / "queue.jsonl", "a", encoding="utf-8") as log:
+            log.write(json.dumps(record) + "\n")
+        return record
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        records = list(pool.map(run_one, entries))
+    table = Table("id", "status", "final round", "run dir")
+    for record in records:
+        table.add_row(*(Text(sanitize(str(record[k] or "-"))) for k in ("id", "status", "final", "run_dir")))
+    console.print(table)
+    if stop.is_set():
+        console.print("[red]stopped starting new entries:[/red] the agent or workspace was unavailable.")
+    console.print(f"[dim]queue log: {sanitize(str(log_dir / 'queue.jsonl'))}[/dim]")
+    raise typer.Exit(0 if any(r["final"] == "accepted" for r in records) else 1)
