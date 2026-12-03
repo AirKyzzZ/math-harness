@@ -6,10 +6,8 @@ from pathlib import Path
 
 import yaml
 
-from math_harness.catalogue.extract import extract_statements
-from math_harness.catalogue.helpers import HelperLibrary
-from math_harness.catalogue.signals import score, signals
 from math_harness.catalogue.store import DATA_DIR
+from math_harness.catalogue.watch import catalogue_entries
 
 
 def revision(repo: Path) -> str:
@@ -19,28 +17,7 @@ def revision(repo: Path) -> str:
 def build(fc: Path, ep: Path, out: Path) -> dict:
     records = {str(p["number"]): p for p in yaml.safe_load((ep / "data" / "problems.yaml").read_text())}
     out.mkdir(parents=True, exist_ok=True)
-    entries = []
-    root = fc / "FormalConjectures"
-    library = HelperLibrary.load(fc)
-    for path in sorted(root.rglob("*.lean")):
-        source = path.relative_to(root).parts[0]
-        erdos = source == "ErdosProblems" and path.stem.isdigit()
-        problem = path.stem if erdos else str(path.relative_to(root).with_suffix(""))
-        for stmt in extract_statements(path.read_text(encoding="utf-8"), problem, library):
-            sig = signals(stmt, records.get(path.stem) if erdos else None, source=source)
-            entries.append(
-                {
-                    "id": stmt.id if erdos else f"{problem}:{stmt.id}",
-                    "problem": stmt.problem,
-                    "statement": stmt.statement,
-                    "signals": sig,
-                    "score": score(sig),
-                    "compiles": None,
-                    "error": None,
-                    "challenge": stmt.challenge,
-                    "challenge_neg": stmt.challenge_neg,
-                }
-            )
+    entries = catalogue_entries(fc, records)
     entries.sort(key=lambda e: -e["score"])
     doc = {"fc_revision": revision(fc), "ep_revision": revision(ep), "built": date.today().isoformat(), "entries": entries}
     (out / "catalogue.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
