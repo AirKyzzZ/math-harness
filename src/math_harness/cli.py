@@ -18,7 +18,7 @@ from rich.text import Text
 from math_harness import __version__
 from math_harness.catalogue.store import CATALOGUE_FILE, CatalogueError, load_catalogue
 from math_harness.catalogue.watch import (
-    WatchError, catalogue_entries, changed_files, fresh_entries, load_watched, refresh, save_watched, sync,
+    WatchError, catalogue_entries, changed_files, code_in_challenge, fresh_entries, load_watched, refresh, save_watched, sync,
 )
 from math_harness.solve.agents import claude_command
 from math_harness.solve.loop import CHALLENGE_BROKEN, RoundResult, solve
@@ -195,13 +195,18 @@ def list_problems(
 ROUND_STYLES = {"accepted": "green", "rejected": "red", "no_solution": "yellow", "could_not_check": "yellow", "could_not_run": "red"}
 
 
-def _catalogue_entries(console: Console, ids: list[str]) -> list[dict]:
+def _catalogue_entries(console: Console, ids: list[str], watched: bool = False) -> list[dict]:
     try:
         entries = {e["id"]: e for e in load_catalogue(CATALOGUE_FILE)["entries"]}
-        entries.update((e["id"], e) for e in load_watched(mh_home()))
+        upstream = {e["id"]: e for e in load_watched(mh_home())} if watched else {}
     except (CatalogueError, WatchError) as exc:
         console.print(f"[red]could not load the catalogue:[/red] {sanitize(str(exc))}")
         raise typer.Exit(2)
+    for entry in (upstream[i] for i in ids if i in upstream):
+        if token := code_in_challenge(entry):
+            console.print(f"[red]refused[/red] {sanitize(entry['id'])}: unreviewed upstream challenge contains {sanitize(token)!r}, which may run code")
+            raise typer.Exit(2)
+    entries.update(upstream)
     unknown = [i for i in ids if i not in entries]
     if unknown:
         console.print(f"[red]unknown catalogue id[/red] {sanitize(', '.join(unknown))}, see `mh list`")
@@ -236,9 +241,10 @@ def solve_problem(
     budget: int = typer.Option(20, "--budget", min=1, help="Minutes per agent round."),
     notes: Path | None = typer.Option(None, "--notes", exists=True, dir_okay=False, help="Seed NOTES.md for round 1."),
     lean_mcp: bool = typer.Option(False, "--lean-mcp", help="Give the agent the Lean MCP server, which runs outside the sandbox."),
+    watched: bool = typer.Option(False, "--watched", help="Also take ids from `mh watch`, whose upstream statements are unreviewed."),
 ) -> None:
     console = Console()
-    entry = _catalogue_entries(console, [problem_id])[0]
+    entry = _catalogue_entries(console, [problem_id], watched)[0]
 
     try:
         run_dir, results = solve(
@@ -304,13 +310,14 @@ def run_queue(
     rounds: int = typer.Option(3, "--rounds", min=1, help="Maximum agent rounds per entry."),
     budget: int = typer.Option(20, "--budget", min=1, help="Minutes per agent round."),
     lean_mcp: bool = typer.Option(False, "--lean-mcp", help="Give the agent the Lean MCP server, which runs outside the sandbox."),
+    watched: bool = typer.Option(False, "--watched", help="Also take ids from `mh watch`, whose upstream statements are unreviewed."),
 ) -> None:
     console = Console()
     queue = _queue_ids(ids or [], from_file)
     if not queue:
         console.print("[red]no catalogue ids given[/red], pass ids or --from FILE")
         raise typer.Exit(2)
-    entries = _catalogue_entries(console, queue)
+    entries = _catalogue_entries(console, queue, watched)
     home = mh_home()
     log_dir = home / "runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     log_dir.mkdir(parents=True, exist_ok=True)

@@ -76,4 +76,27 @@ def test_watch_command_saves_entries_that_run_can_resolve(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "prior_work", lambda e: NEW)
     result = CliRunner().invoke(cli.app, ["watch"], env={"COLUMNS": "200"})
     assert result.exit_code == 0 and "added" in result.output and "1 unclaimed" in result.output
-    assert cli._catalogue_entries(cli.Console(), ["added"])[0]["prior"] == NEW
+    assert cli._catalogue_entries(cli.Console(), ["added"], watched=True)[0]["prior"] == NEW
+    with pytest.raises(cli.typer.Exit):
+        cli._catalogue_entries(cli.Console(), ["added"])
+
+
+SAFE = "import Mathlib\n\nnamespace A\n\nlocal notation \"M\" => Nat\n\ntheorem t (s : Finset ℕ) : #s = 0 ∧ #A = 1 := by\n  sorry\n\nend A\n"
+
+
+@pytest.mark.parametrize("code", [
+    "#eval 1", "run_cmd pure ()", "elab \"x\" : term => pure x", "macro \"x\" : term => `(1)", "initialize pure ()",
+    "open Lean in def x := 1", "def x : IO Unit := pure ()", "import Evil", "def x := by run_tac pure ()", "def x := 1 #eval 2", "@[init] def x := 1", "open «Lean»",
+])
+def test_challenges_that_could_run_code_are_refused(tmp_path, monkeypatch, code):
+    path = tmp_path / "catalogue.json"
+    path.write_text(json.dumps({"entries": [entry("a")]}))
+    monkeypatch.setattr(cli, "CATALOGUE_FILE", path)
+    monkeypatch.setenv("MH_HOME", str(tmp_path / "home"))
+    for key in ("challenge", "challenge_neg"):
+        save_watched(tmp_path / "home", "r", [{**entry("a"), "challenge": SAFE, key: SAFE + code + "\n"}])
+        with pytest.raises(cli.typer.Exit):
+            cli._catalogue_entries(cli.Console(), ["a"], watched=True)
+        assert cli._catalogue_entries(cli.Console(), ["a"])[0]["challenge"] == "c"
+    save_watched(tmp_path / "home", "r", [{**entry("a"), "challenge": SAFE}])
+    assert cli._catalogue_entries(cli.Console(), ["a"], watched=True)[0]["challenge"] == SAFE

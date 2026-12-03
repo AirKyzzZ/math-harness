@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -11,9 +12,22 @@ from math_harness.catalogue.signals import score, signals
 
 FC_URL = "https://github.com/google-deepmind/formal-conjectures.git"
 
+RUNS_CODE = re.compile(
+    r"#[a-z]\w+|\b(?:run_\w+|elab\w*|macro\w*|syntax|declare_syntax_cat|\w*simproc\w*|initialize|builtin_\w+|unsafe|extern"
+    r"|implemented_by|csimp|init|eval_\w+|by_elab|include_\w+|native_decide|unseal|meta|import(?!\s+Mathlib\s*\n)"
+    r"|IO|Lean|Lake|System|Elab|Qq|MetaM|TacticM|CommandElabM|deriving|set_option|tactic\w*)\b|eval%|\w+_elab\b",
+)
+
 
 class WatchError(RuntimeError):
     pass
+
+
+def code_in_challenge(entry: dict) -> str | None:
+    for text in (entry["challenge"], entry.get("challenge_neg") or ""):
+        if match := RUNS_CODE.search(text):
+            return match.group(0)
+    return None
 
 
 def watch_file(home: Path) -> Path:
