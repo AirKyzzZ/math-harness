@@ -206,7 +206,7 @@ def _catalogue_entries(console: Console, ids: list[str], watched: bool = False) 
         if token := code_in_challenge(entry):
             console.print(f"[red]refused[/red] {sanitize(entry['id'])}: unreviewed upstream challenge contains {sanitize(token)!r}, which may run code")
             raise typer.Exit(2)
-    entries.update(upstream)
+    entries.update((i, {**e, "untrusted": True}) for i, e in upstream.items())
     unknown = [i for i in ids if i not in entries]
     if unknown:
         console.print(f"[red]unknown catalogue id[/red] {sanitize(', '.join(unknown))}, see `mh list`")
@@ -244,6 +244,7 @@ def solve_problem(
     watched: bool = typer.Option(False, "--watched", help="Also take ids from `mh watch`, whose upstream statements are unreviewed."),
 ) -> None:
     console = Console()
+    _refuse_mcp_on_watched(console, watched, lean_mcp)
     entry = _catalogue_entries(console, [problem_id], watched)[0]
 
     try:
@@ -297,6 +298,12 @@ def watch() -> None:
     console.print(f"[dim]{len(entries)} fresh open statements, {new} since the last watch, {unclaimed} unclaimed, formal-conjectures {revision[:7]}.[/dim]")
 
 
+def _refuse_mcp_on_watched(console: Console, watched: bool, lean_mcp: bool) -> None:
+    if watched and lean_mcp:
+        console.print("[red]--lean-mcp runs outside the sandbox[/red], it cannot be combined with --watched")
+        raise typer.Exit(2)
+
+
 def _queue_ids(ids: list[str], from_file: Path | None) -> list[str]:
     listed = from_file.read_text(encoding="utf-8").splitlines() if from_file else []
     return ids + [line.strip() for line in listed if line.strip() and not line.strip().startswith("#")]
@@ -313,6 +320,7 @@ def run_queue(
     watched: bool = typer.Option(False, "--watched", help="Also take ids from `mh watch`, whose upstream statements are unreviewed."),
 ) -> None:
     console = Console()
+    _refuse_mcp_on_watched(console, watched, lean_mcp)
     queue = _queue_ids(ids or [], from_file)
     if not queue:
         console.print("[red]no catalogue ids given[/red], pass ids or --from FILE")

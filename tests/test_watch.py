@@ -77,6 +77,7 @@ def test_watch_command_saves_entries_that_run_can_resolve(tmp_path, monkeypatch)
     result = CliRunner().invoke(cli.app, ["watch"], env={"COLUMNS": "200"})
     assert result.exit_code == 0 and "added" in result.output and "1 unclaimed" in result.output
     assert cli._catalogue_entries(cli.Console(), ["added"], watched=True)[0]["prior"] == NEW
+    assert cli._catalogue_entries(cli.Console(), ["added"], watched=True)[0]["untrusted"] is True
     with pytest.raises(cli.typer.Exit):
         cli._catalogue_entries(cli.Console(), ["added"])
 

@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict
+from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, SandboxUnavailable
 from math_harness.process import CommandResult
 from math_harness.solve.agents import agent_unavailable, claude_command
 from math_harness.solve.loop import has_open_goals, solve, theorem_name
@@ -209,3 +209,16 @@ def test_agent_written_settings_are_not_loaded_or_kept(home, tmp_path):
         return ["claude"]
     solve(ENTRY, home=home, rounds=1, runner=agent, gate=Gate(), agent_command=command_fn, max_sessions=2)
     assert seen == [False, False]
+
+
+def test_untrusted_entries_compile_in_the_sandbox_and_never_use_the_own_gate(home, monkeypatch):
+    monkeypatch.setattr("math_harness.solve.sandbox.sandboxed", lambda args, cwd: ["box", *args])
+    agent, lean = Agent(writes=[{"Solution.lean": PROOF}]), []
+    def runner(args, cwd, timeout_s=None, env=None):
+        if "lean" in args:
+            lean.append(args[0])
+            args = args[1:]
+        return agent(args, cwd, timeout_s, env)
+    gate = Gate(SandboxUnavailable("no bwrap"))
+    _, results = solve({**ENTRY, "untrusted": True}, home=home, rounds=1, runner=runner, gate=gate, max_sessions=1)
+    assert lean == ["box", "box"] and gate.calls[0][3] == "untrusted" and results[0].status == "could_not_check"
