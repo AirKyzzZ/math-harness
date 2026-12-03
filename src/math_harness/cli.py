@@ -2,6 +2,7 @@ import dataclasses
 import functools
 import json
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -16,6 +17,9 @@ from rich.text import Text
 
 from math_harness import __version__
 from math_harness.catalogue.store import CATALOGUE_FILE, CatalogueError, load_catalogue
+from math_harness.catalogue.watch import (
+    WatchError, catalogue_entries, changed_files, fresh_entries, load_watched, refresh, save_watched, sync,
+)
 from math_harness.solve.agents import claude_command
 from math_harness.solve.loop import CHALLENGE_BROKEN, RoundResult, solve
 from math_harness.solve.prior import prior_work
@@ -194,7 +198,8 @@ ROUND_STYLES = {"accepted": "green", "rejected": "red", "no_solution": "yellow",
 def _catalogue_entries(console: Console, ids: list[str]) -> list[dict]:
     try:
         entries = {e["id"]: e for e in load_catalogue(CATALOGUE_FILE)["entries"]}
-    except CatalogueError as exc:
+        entries.update((e["id"], e) for e in load_watched(mh_home()))
+    except (CatalogueError, WatchError) as exc:
         console.print(f"[red]could not load the catalogue:[/red] {sanitize(str(exc))}")
         raise typer.Exit(2)
     unknown = [i for i in ids if i not in entries]
@@ -256,6 +261,34 @@ def solve_problem(
     console.print(f"[dim]logs and workspaces: {sanitize(str(run_dir))}[/dim]")
     raise typer.Exit(0 if final.status == "accepted" else 1)
 
+
+SEARCH_PAUSE_S = 7
+
+
+@app.command(name="watch", help="Find open statements added or reworded upstream since the catalogue was built.")
+def watch() -> None:
+    console = Console()
+    home = mh_home()
+    try:
+        doc = load_catalogue(CATALOGUE_FILE)
+        seen = load_watched(home)
+        repo, revision = sync(home)
+        changed = changed_files(repo, doc["fc_revision"], revision)
+        fresh = fresh_entries(catalogue_entries(repo, {}, changed), doc["entries"])
+        entries = refresh(fresh, seen, prior_work, lambda: time.sleep(SEARCH_PAUSE_S))
+        save_watched(home, revision, entries)
+    except (CatalogueError, WatchError) as exc:
+        console.print(f"[red]could not watch upstream:[/red] {sanitize(str(exc))}")
+        raise typer.Exit(2)
+    known = {e["id"] for e in seen}
+    table = Table("id", "change", "first seen", "upstream")
+    for e in sorted(entries, key=lambda e: e["first_seen"], reverse=True):
+        status = "[green]unclaimed[/green]" if e["prior"]["new"] else Text(sanitize(_upstream(e["prior"])))
+        table.add_row(Text(sanitize(e["id"])), e["change"], Text(sanitize(e["first_seen"][:10])), status)
+    console.print(table)
+    unclaimed = sum(e["prior"]["new"] for e in entries)
+    new = sum(e["id"] not in known for e in entries)
+    console.print(f"[dim]{len(entries)} fresh open statements, {new} since the last watch, {unclaimed} unclaimed, formal-conjectures {revision[:7]}.[/dim]")
 
 
 def _queue_ids(ids: list[str], from_file: Path | None) -> list[str]:
