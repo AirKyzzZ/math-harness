@@ -7,12 +7,13 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, run_lean_gate
+from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, SandboxUnavailable, run_lean_gate
 from math_harness.lean.elan import with_elan_on_path
 from math_harness.lean.workspace import ensure_template
 from math_harness.process import CommandRunner, run_command
 from math_harness.solve.agents import CONTINUE, agent_unavailable, claude_command
 from math_harness.solve.prompt import build_prompt
+from math_harness.solve.sandbox import sandbox_runner
 from math_harness.solve.workspace import collect_seed, prepare_attempt
 
 GATE_TIMEOUT_S = 1800
@@ -94,6 +95,7 @@ def solve(
     run_dir = home / "solves" / entry["id"].replace("/", "_").replace(":", "__") / stamp
     run_dir.mkdir(parents=True)
     agent_runner = with_elan_on_path(runner)
+    lean_runner = sandbox_runner(agent_runner) if entry.get("untrusted") else agent_runner
     results: list[RoundResult] = []
     seed: dict[str, str] = {"NOTES.md": notes} if notes else {}
     for index in range(1, rounds + 1):
@@ -101,7 +103,10 @@ def solve(
         prompt = build_prompt(entry, index, rounds, bool(entry.get("challenge_neg")))
         attempt = prepare_attempt(template, round_dir / "work", entry["challenge"], entry.get("challenge_neg"), seed, prompt)
         if index == 1:
-            broken = _challenge_error(attempt, entry, agent_runner)
+            try:
+                broken = _challenge_error(attempt, entry, lean_runner)
+            except SandboxUnavailable as exc:
+                broken = str(exc)
             if broken:
                 result = RoundResult(index, "could_not_run", f"{CHALLENGE_BROKEN}: {broken}"[:300], None, 0.0, None)
                 results.append(result)
@@ -124,7 +129,7 @@ def solve(
             )
         (round_dir / "agent.jsonl").write_text(outcome.stdout, encoding="utf-8")
         (round_dir / "agent.stderr").write_text(outcome.stderr, encoding="utf-8")
-        result = _judge(entry, index, attempt, outcome, home, gate, agent_runner)
+        result = _judge(entry, index, attempt, outcome, home, gate, lean_runner)
         results.append(result)
         with open(run_dir / "rounds.jsonl", "a", encoding="utf-8") as log:
             log.write(json.dumps(asdict(result)) + "\n")
@@ -152,8 +157,8 @@ def _judge(entry: dict, index: int, attempt: Path, outcome, home: Path, gate, ru
         try:
             reference = attempt.parent / "reference"
             _write_reference(entry, reference)
-            verdict = gate(reference / challenge_name, attempt / solution_name, [theorem], "own", home=home, timeout_s=GATE_TIMEOUT_S)
-        except GateCouldNotStart as exc:
+            verdict = gate(reference / challenge_name, attempt / solution_name, [theorem], "untrusted" if entry.get("untrusted") else "own", home=home, timeout_s=GATE_TIMEOUT_S)
+        except (GateCouldNotStart, SandboxUnavailable) as exc:
             last = RoundResult(index, "could_not_check", str(exc)[:300], theorem, outcome.duration_s, None)
             continue
         if verdict.accepted:
