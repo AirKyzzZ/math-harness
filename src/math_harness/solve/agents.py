@@ -13,7 +13,7 @@ SAFE_COMMANDS = [
     "Bash(lake env lean:*)", "Bash(lake build:*)", "Bash(ls:*)", "Bash(grep:*)", "Bash(rg:*)",
     "Bash(head:*)", "Bash(tail:*)", "Bash(wc:*)", "Bash(python3:*)",
 ]
-SANDBOX = {"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}}
+SANDBOX = {"sandbox": {"enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}}
 UNAVAILABLE = re.compile(
     r"usage limit|rate limit|quota|credit balance|not logged in|authentication|invalid api key|please run /login",
     re.IGNORECASE,

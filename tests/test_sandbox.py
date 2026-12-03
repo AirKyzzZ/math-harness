@@ -23,7 +23,7 @@ print(attempt(lambda: pathlib.Path("inside").write_text("x")), attempt(lambda: p
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="sandbox-exec is macOS only")
-def test_sandbox_blocks_network_and_outside_writes(tmp_path):
+def test_sandbox_blocks_network_and_every_write(tmp_path):
     import socket
 
     work = tmp_path / "work"
@@ -32,14 +32,14 @@ def test_sandbox_blocks_network_and_outside_writes(tmp_path):
     args = [sys.executable, "-c", SCRIPT, str(tmp_path / "outside"), str(server.getsockname()[1])]
     assert run_command(args, work, 30).stdout.split() == ["ok", "ok", "ok"]
     (tmp_path / "outside").unlink()
-    assert sandbox_runner(run_command)(args, work, 30).stdout.split() == ["ok", "denied", "denied"]
+    assert sandbox_runner(run_command)(args, work, 30).stdout.split() == ["denied", "denied", "denied"]
     assert not (tmp_path / "outside").exists()
 
 
-def test_no_sandbox_is_a_refusal(tmp_path, monkeypatch):
+def test_no_sandbox_is_a_refusal(monkeypatch):
     monkeypatch.setattr(sandbox.shutil, "which", lambda *a, **k: None)
     with pytest.raises(SandboxUnavailable):
-        sandboxed(["lean"], tmp_path)
+        sandboxed(["lean"])
 
 
 def test_watched_cannot_use_the_unsandboxed_mcp():

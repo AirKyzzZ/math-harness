@@ -192,6 +192,7 @@ def test_early_exit_continues_in_the_same_workspace_and_files_carry_over(home):
 def test_bash_is_sandboxed_and_lean_mcp_is_opt_in(tmp_path):
     command = claude_command(tmp_path, sandbox=True)
     settings = json.loads(command[command.index("--settings") + 1])
+    assert settings["sandbox"]["failIfUnavailable"]
     assert settings["sandbox"]["enabled"] and not settings["sandbox"]["allowUnsandboxedCommands"]
     assert "--mcp-config" not in command and "mcp__lean" not in command
     with_mcp = claude_command(tmp_path, lean_mcp=True)
@@ -212,7 +213,7 @@ def test_agent_written_settings_are_not_loaded_or_kept(home, tmp_path):
 
 
 def test_untrusted_entries_compile_in_the_sandbox_and_never_use_the_own_gate(home, monkeypatch):
-    monkeypatch.setattr("math_harness.solve.sandbox.sandboxed", lambda args, cwd: ["box", *args])
+    monkeypatch.setattr("math_harness.solve.sandbox.sandboxed", lambda args: ["box", *args])
     agent, lean = Agent(writes=[{"Solution.lean": PROOF}]), []
     def runner(args, cwd, timeout_s=None, env=None):
         if "lean" in args:
