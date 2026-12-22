@@ -139,3 +139,20 @@ def test_windows_resolution_ignores_relative_path_entries(tmp_path, monkeypatch)
     (tmp_path / "lake.exe").write_bytes(b"MZ")
     monkeypatch.chdir(tmp_path)
     assert resolve_executable(["lake"], {"PATH": "."}, windows=True, pathext=".EXE") == ["lake"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="posix only")
+def test_kill_leftovers_only_stops_detached_processes_in_the_directory(tmp_path):
+    from math_harness.process import kill_leftovers
+
+    work, other = tmp_path / "work", tmp_path / "work-other"
+    (work / "sub").mkdir(parents=True)
+    other.mkdir()
+    code = "import subprocess;print(subprocess.Popen(['sleep','30'],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).pid)"
+    inside = int(run_command([sys.executable, "-c", code], work / "sub").stdout)
+    outside = int(run_command([sys.executable, "-c", code], other).stdout)
+    try:
+        assert kill_leftovers(work) == [inside]
+        assert alive(outside)
+    finally:
+        os.kill(outside, 9)
