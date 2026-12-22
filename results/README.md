@@ -1,11 +1,27 @@
 # Results
 
-Everything here was produced with `mh` against statements from [formal-conjectures](https://github.com/google-deepmind/formal-conjectures). Each entry says plainly whether it is new. So far none is: both were settled upstream before or while we worked on them.
+Each entry says plainly whether it is new. "New" means we searched arXiv, Zenodo, OEIS, GitHub and the web up to the date given and found no earlier solution. It does not mean peer reviewed. If you know an earlier reference, open an issue and we will correct the entry.
+
+The problems, proofs and designs below were found by Claude agents and checked in Lean. Every Lean file uses at most `propext`, `Classical.choice` and `Quot.sound`. Where a folder has a `receipt.json`, `Challenge.lean` and `Solution.lean` also went through `lake comparator`.
 
 | Entry | What | New? |
 |---|---|---|
+| [edge-perturbation-property-p](edge-perturbation-property-p) | The edge-one perturbation conjecture of arXiv 2612.24884 is false | Yes, as of 2026-12-22 |
+| [holey-designs](holey-designs) | Holey Schröder designs of types 2^7 5^1, 2^7 6^1, 2^11 9^1 and 2^11 10^1, and three holey perfect Mendelsohn designs | Yes, as of 2026-12-22, some paywalled papers unread |
 | [wowii-372-two-paths](wowii-372-two-paths) | Lean proof of `WrittenOnTheWallII.GraphConjecture372.conjecture372.variants.two_paths`, accepted by `lake comparator` | No, independent re-proof. Upstream marked it solved on 2026-11-28 |
 | [rudin-uniqueness](rudin-uniqueness) | `rudins_conjecture_unique` is false as stated: Lean proof that it contradicts `rudins_conjecture_strong` at N = 6 | No, already reported in formal-conjectures#4568, fix in #5512 |
+
+## edge-perturbation-property-p
+
+A graph has property (P) if some nonsingular real symmetric matrix with that graph as its off-diagonal pattern has an inverse with zero diagonal. [arXiv 2612.24884](https://arxiv.org/abs/2612.24884) conjectures that adding a missing edge to a non-complete graph with (P) always keeps (P). It fails for a graph on 10 vertices, G_{3,2} from [arXiv 2608.09869](https://arxiv.org/abs/2608.09869). `PROOF.md` is half a page. The weaker conjecture in the same paper, that some added edge works, is not touched by this.
+
+## holey-designs
+
+An HSD(2^n u^1) has 2n + u points split into n holes of size 2 and one of size u. For 1 ≤ u ≤ 16 the known theorem says it exists exactly when n ≥ u + 1, except for (n, u) = (2,1), (3,1), (3,2) and possibly (7,5), (7,6), (11,9), (11,10) (see Theorem 1.1(e) of [arXiv 2204.11597](https://arxiv.org/abs/2204.11597)). The list has been in print since 2012. All four possible exceptions exist, so with that theorem the case 1 ≤ u ≤ 16 is complete.
+
+For 4-HPMD(2^n u^1), where the published list has the same four pairs, we have (7,5), (7,6) and (11,10). We do not have (11,9).
+
+`designs.json` has every block. The designs came from SAT and exact cover searches with a prescribed symmetry group. We could not read the full text of some paywalled papers on this topic, including a 2026 one, so this is the entry where an earlier construction is most likely to turn up.
 
 ## wowii-372-two-paths
 
