@@ -10,7 +10,7 @@ from pathlib import Path
 from math_harness.gates.lean_gate import GateCouldNotStart, LeanVerdict, SandboxUnavailable, run_lean_gate
 from math_harness.lean.elan import with_elan_on_path
 from math_harness.lean.workspace import ensure_template
-from math_harness.process import CommandRunner, run_command
+from math_harness.process import CommandRunner, kill_leftovers, run_command
 from math_harness.solve.agents import CONTINUE, agent_unavailable, claude_command
 from math_harness.solve.prompt import build_prompt
 from math_harness.solve.sandbox import sandbox_runner
@@ -114,19 +114,22 @@ def solve(
                 break
         packages = (template / ".lake" / "packages").resolve()
         _drop_agent_settings(attempt)
-        outcome = agent_runner(agent_command(attempt, packages=packages), attempt, budget_s)
-        for _ in range(max_sessions - 1):
-            remaining = budget_s - outcome.duration_s
-            if outcome.timed_out or remaining < MIN_CONTINUE_S or _candidates(attempt, entry):
-                break
-            if agent_unavailable(outcome.returncode, outcome.stdout, outcome.stderr):
-                break
-            _drop_agent_settings(attempt)
-            more = agent_runner(agent_command(attempt, packages=packages, kickoff=CONTINUE), attempt, remaining)
-            outcome = dataclasses.replace(
-                more, stdout=outcome.stdout + more.stdout, stderr=outcome.stderr + more.stderr,
-                duration_s=outcome.duration_s + more.duration_s,
-            )
+        try:
+            outcome = agent_runner(agent_command(attempt, packages=packages), attempt, budget_s)
+            for _ in range(max_sessions - 1):
+                remaining = budget_s - outcome.duration_s
+                if outcome.timed_out or remaining < MIN_CONTINUE_S or _candidates(attempt, entry):
+                    break
+                if agent_unavailable(outcome.returncode, outcome.stdout, outcome.stderr):
+                    break
+                _drop_agent_settings(attempt)
+                more = agent_runner(agent_command(attempt, packages=packages, kickoff=CONTINUE), attempt, remaining)
+                outcome = dataclasses.replace(
+                    more, stdout=outcome.stdout + more.stdout, stderr=outcome.stderr + more.stderr,
+                    duration_s=outcome.duration_s + more.duration_s,
+                )
+        finally:
+            kill_leftovers(attempt)
         (round_dir / "agent.jsonl").write_text(outcome.stdout, encoding="utf-8")
         (round_dir / "agent.stderr").write_text(outcome.stderr, encoding="utf-8")
         result = _judge(entry, index, attempt, outcome, home, gate, lean_runner)

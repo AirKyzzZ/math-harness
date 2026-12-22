@@ -113,3 +113,52 @@ def _kill_group(proc: subprocess.Popen[str]) -> None:
         except ProcessLookupError:
             proc.kill()
     proc.wait()
+
+
+def _working_dirs() -> dict[int, str]:
+    if os.path.isdir("/proc/self"):
+        found = {}
+        for entry in os.listdir("/proc"):
+            if entry.isdigit():
+                try:
+                    found[int(entry)] = os.readlink(f"/proc/{entry}/cwd")
+                except OSError:
+                    continue
+        return found
+    listing = subprocess.run(
+        ["lsof", "-w", "-a", "-d", "cwd", "-u", str(os.getuid()), "-Fpn"], capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
+    found, pid = {}, 0
+    for line in listing.stdout.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n"):
+            found[pid] = line[1:]
+    return found
+
+
+def _has_terminal(pid: int) -> bool:
+    tty = subprocess.run(["ps", "-o", "tty=", "-p", str(pid)], capture_output=True, text=True, check=False).stdout.strip()
+    return bool(tty) and not tty.startswith("?")
+
+
+def kill_leftovers(directory: Path) -> list[int]:
+    if IS_WINDOWS:
+        return []
+    root = directory.resolve()
+    killed = []
+    # a killed parent can leave a child it had just forked, so rescan
+    for _ in range(3):
+        pids = [
+            pid for pid, cwd in _working_dirs().items()
+            if pid not in (os.getpid(), *killed) and Path(cwd).is_relative_to(root) and not _has_terminal(pid)
+        ]
+        if not pids:
+            break
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed.append(pid)
+            except (ProcessLookupError, PermissionError):
+                continue
+    return killed
