@@ -1,6 +1,6 @@
 # Real-rootedness of the labelling average (Conjecture conj:Abar-real of arXiv 2612.29742)
 
-Not the first proof: see [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md), 21 December 2026.
+Not the first proof: see [trureturing#46279](https://github.com/the-omega-institute/trureturing/issues/46279) and [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md), both 21 December 2026.
 
 ## Statement
 

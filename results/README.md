@@ -2,13 +2,13 @@
 
 Each entry says plainly whether it is new. "New" means we searched arXiv, Zenodo, OEIS, GitHub and the web up to the date given and found no earlier solution. It does not mean peer reviewed. If you know an earlier reference, open an issue and we will correct the entry.
 
-The problems, proofs and designs below were found by Claude agents and checked in Lean. Every Lean file uses at most `propext`, `Classical.choice` and `Quot.sound`. Where a folder has a `receipt.json`, `Challenge.lean` and `Solution.lean` also went through `lake comparator`.
+The problems, proofs and designs below were found by Claude agents and checked in Lean. Every Lean file uses at most `propext`, `Classical.choice` and `Quot.sound`. Where a folder has a `receipt.json`, `Challenge.lean` and `Solution.lean` also went through `lake comparator`. These runs were made without its sandbox.
 
 | Entry | What | New? |
 |---|---|---|
 | [edge-perturbation-property-p](edge-perturbation-property-p) | Conjecture 2 of arXiv 2612.24884 (adding an edge keeps property (P)) is false | No, independent. Refuted earlier in [trureturing#44857](https://github.com/the-omega-institute/trureturing/issues/44857) (2026-12-16), and with the same graph and edge in [conjecture-lab#13](https://github.com/Addes4/conjecture-lab/pull/13) (2026-12-16) and [parter-counterexample](https://github.com/samoluka/parter-counterexample) (Lean, 2026-12-17) |
 | [holey-designs](holey-designs) | Holey Schröder designs of types 2^7 5^1, 2^7 6^1, 2^11 9^1 and 2^11 10^1, and three holey perfect Mendelsohn designs | Yes, as of 2026-12-24, some paywalled papers unread |
-| [labelling-average-real-roots](labelling-average-real-roots) | The real-rootedness conjecture of arXiv 2612.29742 is true | No, independent. Proved earlier in [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md) (2026-12-21), see also [trureturing#46279](https://github.com/the-omega-institute/trureturing/issues/46279) |
+| [labelling-average-real-roots](labelling-average-real-roots) | The real-rootedness conjecture of arXiv 2612.29742 is true | No, independent. Proved earlier in [trureturing#46279](https://github.com/the-omega-institute/trureturing/issues/46279) (Lean, 2026-12-21) and [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md) (same day) |
 | [locally-linear-28](locally-linear-28) | At most 45 triangles on 28 vertices when every edge is in exactly one triangle, so A400028(28) = 45 | Yes, as of 2026-12-24 |
 | [double-occurrence-words-index-2](double-occurrence-words-index-2) | The counting formula conjectured in arXiv 2612.00880 for pattern recurrence index 2 is true | No, independent. Proved earlier in [loose-ends#7](https://github.com/73is37backwards/loose-ends/pull/7) (2026-12-02) and [arxiv-2612-00880](https://github.com/shubhamphal/arxiv-2612-00880) (Lean, created 2026-12-03) |
 | [wowii-372-two-paths](wowii-372-two-paths) | Lean proof of `WrittenOnTheWallII.GraphConjecture372.conjecture372.variants.two_paths`, accepted by `lake comparator` | No, independent re-proof. Upstream marked it solved on 2026-11-28 |
@@ -32,7 +32,7 @@ Label the vertices of a graph, orient each edge upwards, and take the characteri
 
 ## locally-linear-28
 
-If every edge of a 28-vertex graph is in exactly one triangle, the graph has at most 45 triangles, and 45 is attained by the collinearity graph of the generalised quadrangle GQ(2,4) plus an isolated vertex. The upper bound is a hand proof, no computer search. [A400028](https://oeis.org/A400028) listed values up to 25 vertices when we looked.
+If every edge of a 28-vertex graph is in exactly one triangle, the graph has at most 45 triangles, and 45 is attained by the collinearity graph of the generalised quadrangle GQ(2,4) plus an isolated vertex. [A400028](https://oeis.org/A400028) listed values up to 25 vertices when we looked. The bound printed there already gives 40 and 45 for 26 and 27 vertices, both attained, and at most 46 for 28. What we add is that 46 is impossible, by a hand proof with no computer search.
 
 ## double-occurrence-words-index-2
 
