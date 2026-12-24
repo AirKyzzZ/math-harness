@@ -1,5 +1,7 @@
 # Real-rootedness of the labelling average (Conjecture conj:Abar-real of arXiv 2612.29742)
 
+Not the first proof: see [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md), 21 December 2026.
+
 ## Statement
 
 Let G be a finite simple graph with n vertices. A labelling is a bijection λ from V to {1,...,n}.

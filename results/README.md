@@ -6,10 +6,11 @@ The problems, proofs and designs below were found by Claude agents and checked i
 
 | Entry | What | New? |
 |---|---|---|
-| [edge-perturbation-property-p](edge-perturbation-property-p) | The edge-one perturbation conjecture of arXiv 2612.24884 is false | Yes, as of 2026-12-22 |
-| [holey-designs](holey-designs) | Holey Schröder designs of types 2^7 5^1, 2^7 6^1, 2^11 9^1 and 2^11 10^1, and three holey perfect Mendelsohn designs | Yes, as of 2026-12-22, some paywalled papers unread |
-| [labelling-average-real-roots](labelling-average-real-roots) | The real-rootedness conjecture of arXiv 2612.29742 is true | Yes, as of 2026-12-22 |
-| [locally-linear-28](locally-linear-28) | At most 45 triangles on 28 vertices when every edge is in exactly one triangle, so A400028(28) = 45 | Yes, as of 2026-12-22 |
+| [edge-perturbation-property-p](edge-perturbation-property-p) | Conjecture 2 of arXiv 2612.24884 (adding an edge keeps property (P)) is false | No, independent. Refuted earlier in [trureturing#44857](https://github.com/the-omega-institute/trureturing/issues/44857) (2026-12-16), and with the same graph and edge in [conjecture-lab#13](https://github.com/Addes4/conjecture-lab/pull/13) (2026-12-16) and [parter-counterexample](https://github.com/samoluka/parter-counterexample) (Lean, 2026-12-17) |
+| [holey-designs](holey-designs) | Holey Schröder designs of types 2^7 5^1, 2^7 6^1, 2^11 9^1 and 2^11 10^1, and three holey perfect Mendelsohn designs | Yes, as of 2026-12-24, some paywalled papers unread |
+| [labelling-average-real-roots](labelling-average-real-roots) | The real-rootedness conjecture of arXiv 2612.29742 is true | No, independent. Proved earlier in [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md) (2026-12-21), see also [trureturing#46279](https://github.com/the-omega-institute/trureturing/issues/46279) |
+| [locally-linear-28](locally-linear-28) | At most 45 triangles on 28 vertices when every edge is in exactly one triangle, so A400028(28) = 45 | Yes, as of 2026-12-24 |
+| [double-occurrence-words-index-2](double-occurrence-words-index-2) | The counting formula conjectured in arXiv 2612.00880 for pattern recurrence index 2 is true | No, independent. Proved earlier in [loose-ends#7](https://github.com/73is37backwards/loose-ends/pull/7) (2026-12-02) and [arxiv-2612-00880](https://github.com/shubhamphal/arxiv-2612-00880) (Lean, created 2026-12-03) |
 | [wowii-372-two-paths](wowii-372-two-paths) | Lean proof of `WrittenOnTheWallII.GraphConjecture372.conjecture372.variants.two_paths`, accepted by `lake comparator` | No, independent re-proof. Upstream marked it solved on 2026-11-28 |
 | [rudin-uniqueness](rudin-uniqueness) | `rudins_conjecture_unique` is false as stated: Lean proof that it contradicts `rudins_conjecture_strong` at N = 6 | No, already reported in formal-conjectures#4568, fix in #5512 |
 
@@ -19,9 +20,9 @@ A graph has property (P) if some nonsingular real symmetric matrix with that gra
 
 ## holey-designs
 
-An HSD(2^n u^1) has 2n + u points split into n holes of size 2 and one of size u. For 1 ≤ u ≤ 16 the known theorem says it exists exactly when n ≥ u + 1, except for (n, u) = (2,1), (3,1), (3,2) and possibly (7,5), (7,6), (11,9), (11,10) (see Theorem 1.1(e) of [arXiv 2204.11597](https://arxiv.org/abs/2204.11597)). The list has been in print since 2012. All four possible exceptions exist, so with that theorem the case 1 ≤ u ≤ 16 is complete.
+An HSD(2^n u^1) has 2n + u points split into n holes of size 2 and one of size u. For 1 ≤ u ≤ 16 the known theorem says it exists exactly when n ≥ u + 1, except for (n, u) = (2,1), (3,1), (3,2) and possibly (7,5), (7,6), (11,9), (11,10) (Zhang and Ziewacz, [Ars Combinatoria 128, 2016](https://combinatorialpress.com/article/ars/Volume%20128/volume-128-paper-28.pdf), and Theorem 1.1(e) of [arXiv 2204.11597](https://arxiv.org/abs/2204.11597)). The four pairs have been listed as open since [2012](https://ajc.maths.uq.edu.au/pdf/54/ajc_v54_p231.pdf). All four possible exceptions exist, so with that theorem the case 1 ≤ u ≤ 16 is complete.
 
-For 4-HPMD(2^n u^1), where the published list has the same four pairs, we have (7,5), (7,6) and (11,10). We do not have (11,9).
+For 4-HPMD(2^n u^1), where the published list ([Zhang, 2013](https://doi.org/10.1155/2013/672731)) has the same four pairs, we have (7,5), (7,6) and (11,10). We do not have (11,9).
 
 `designs.json` has every block. The designs came from SAT and exact cover searches with a prescribed symmetry group. We could not read the full text of some paywalled papers on this topic, including a 2026 one, so this is the entry where an earlier construction is most likely to turn up.
 
@@ -32,6 +33,10 @@ Label the vertices of a graph, orient each edge upwards, and take the characteri
 ## locally-linear-28
 
 If every edge of a 28-vertex graph is in exactly one triangle, the graph has at most 45 triangles, and 45 is attained by the collinearity graph of the generalised quadrangle GQ(2,4) plus an isolated vertex. The upper bound is a hand proof, no computer search. [A400028](https://oeis.org/A400028) listed values up to 25 vertices when we looked.
+
+## double-occurrence-words-index-2
+
+[arXiv 2612.00880](https://arxiv.org/abs/2612.00880) conjectures that the number of double occurrence words of size n ≥ 3, up to relabelling, with pattern recurrence index 2 is (7n³ − 18n² − 7n + 30)/3. The proof splits a word into maximal blocks, shows that at most 4 blocks matter, and finishes with a finite count that Lean does in the kernel.
 
 ## wowii-372-two-paths
 
