@@ -1,5 +1,7 @@
 # Adding an edge can destroy property (P)
 
+Not the first disproof: see [trureturing#44857](https://github.com/the-omega-institute/trureturing/issues/44857), [conjecture-lab#13](https://github.com/Addes4/conjecture-lab/pull/13) and [parter-counterexample](https://github.com/samoluka/parter-counterexample), all from 16 and 17 December 2026.
+
 A graph G has property (P) if some nonsingular real symmetric matrix A, whose off-diagonal nonzero pattern is exactly the edge set of G, has an inverse with zero diagonal. The conjecture says that adding a missing edge to a non-complete graph with (P) keeps (P).
 
 Take U = {u1, u2, u3, s1, s2} and V = {a, b, w1, w2, w3}, with edges ui a and ui b (six), s1 a, s2 b, and si wj (six). This graph is G_{3,2} from arXiv 2608.09869, where it is already shown to have (P).
