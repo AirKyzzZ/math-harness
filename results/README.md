@@ -13,6 +13,8 @@ The problems, proofs and designs below were found by Claude agents and checked i
 | [double-occurrence-words-index-2](double-occurrence-words-index-2) | The counting formula conjectured in arXiv 2612.00880 for pattern recurrence index 2 is true | No, independent. Proved earlier in [loose-ends#7](https://github.com/73is37backwards/loose-ends/pull/7) (2026-12-02) and [arxiv-2612-00880](https://github.com/shubhamphal/arxiv-2612-00880) (Lean, created 2026-12-03) |
 | [mixed-doubles-tournaments](mixed-doubles-tournaments) | 28 of the 31 undecided complete mixed doubles round robin tournaments of arXiv 1310.5240 exist. Two others do not (computer search, not in Lean) | Yes, as of 2026-12-25 |
 | [octagon-quadrangle-system-20](octagon-quadrangle-system-20) | An octagon quadrangle system of order 20 exists, the last open order for index 1 | Yes, as of 2026-12-25 |
+| [homogeneous-latin-trades-3-way](homogeneous-latin-trades-3-way) | All 193 pairs left open in Table 1 of Marbach and Ji (2015) have a 3-way k-homogeneous Latin trade (Lean). Our computation also finds none for (4,11) (not in Lean) | Yes, as of 2026-12-25 |
+| [indecomposable-designs-block-4](indecomposable-designs-block-4) | The 15 undecided simple indecomposable designs with block size 4 and λ = 4, 5, 6 exist | Yes, as of 2026-12-25 |
 | [wowii-372-two-paths](wowii-372-two-paths) | Lean proof of `WrittenOnTheWallII.GraphConjecture372.conjecture372.variants.two_paths`, accepted by `lake comparator` | No, independent re-proof. Upstream marked it solved on 2026-11-28 |
 | [rudin-uniqueness](rudin-uniqueness) | `rudins_conjecture_unique` is false as stated: Lean proof that it contradicts `rudins_conjecture_strong` at N = 6 | No, already reported in formal-conjectures#4568, fix in #5512 |
 
@@ -47,6 +49,14 @@ In a CMDRR(n, k), n men and n women, k of them couples, play mixed doubles so th
 ## octagon-quadrangle-system-20
 
 The blocks are 8-cycles with two chords, x1x4 and x5x8, and every pair of points is an edge of exactly one block. [Bonacini and Marino](https://cdm.ucalgary.ca/article/view/62559) proved that systems of index 1 exist for every admissible order except possibly 20. Ours has 19 blocks and a symmetry group of order 4.
+
+## homogeneous-latin-trades-3-way
+
+A 3-way k-homogeneous Latin trade of order m is a set of three partial Latin squares that fill the same cells, differ in each of them, have the same symbols in every row and column, and use every row, column and symbol k times. [Marbach and Ji](https://www.combinatorics.org/ojs/index.php/eljc/article/view/v22i4p1) settle all but 194 pairs (k, m) and conjecture that only (4,11) fails among them. The other 193 exist, each built from three base rows shifted around Z_m, and that part is in Lean. For (4,11) our computation finds no trade: `PROOF.md` has a hand reduction to 64 cases, and `order_11.py` refutes each with a SAT solver and checks the refutation with drat-trim. Nobody outside this project has read the reduction. If it holds, the conjecture follows. [Marbach's PhD thesis](https://doi.org/10.14264/uql.2016.672) lists the same 194 pairs as unknown.
+
+## indecomposable-designs-block-4
+
+A design is indecomposable if no part of its blocks is a design with a smaller λ on the same points. Shen Hao left 10 undecided orders for λ = 4 and 5 ([JCMCC 8, 1990](https://combinatorialpress.com/jcmcc-articles/volume-008/)) and 5 for λ = 6 (JCMCC 13, 1993). All 15 exist. Indecomposability is proved in Lean with a weight on each pair of points that no smaller design can match. [Zhang (1996)](https://doi.org/10.1016/0012-365X(94)00358-P) has a general construction, but only proves existence for block size 3.
 
 ## wowii-372-two-paths
 
