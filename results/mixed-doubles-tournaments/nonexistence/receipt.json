@@ -1,0 +1,19 @@
+{
+  "mh_version": "0.1.0",
+  "created_utc": "2026-12-25T01:30:10.234314+00:00",
+  "challenge_sha256": "d568164b54c179d9408be83763d96262854d96f8a25e580547f137e570dee7c1",
+  "solution_sha256": "1d3ab836c698a6b5b2c0e2d93757699712a9fcd05ce8eaab1afed4f0aa7ce91b",
+  "lean_toolchain": "leanprover/lean4:v4.37.0-rc1",
+  "mathlib_rev": null,
+  "command": [
+    "lake",
+    "comparator",
+    "--json",
+    "--inadvisably-no-sandbox"
+  ],
+  "sandboxed": false,
+  "accepted": true,
+  "failed_step": null,
+  "detail": "",
+  "duration_s": 219.85899999999674
+}
