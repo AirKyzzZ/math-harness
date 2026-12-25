@@ -2,7 +2,7 @@
 
 Each entry says plainly whether it is new. "New" means we searched arXiv, Zenodo, OEIS, GitHub and the web up to the date given and found no earlier solution. It does not mean peer reviewed. If you know an earlier reference, open an issue and we will correct the entry.
 
-The problems, proofs and designs below were found by Claude agents and checked in Lean. Every Lean file uses at most `propext`, `Classical.choice` and `Quot.sound`. Where a folder has a `receipt.json`, `Challenge.lean` and `Solution.lean` also went through `lake comparator`. These runs were made without its sandbox.
+The problems, proofs and designs below were found by Claude agents and checked in Lean. Every Lean file uses at most `propext`, `Classical.choice` and `Quot.sound`. Where a folder has a `receipt.json`, `Challenge.lean` and `Solution.lean` also went through `lake comparator`. These runs were made without its sandbox. Receipts with `mathlib_rev: null` are for files that do not import Mathlib.
 
 | Entry | What | New? |
 |---|---|---|
@@ -11,6 +11,8 @@ The problems, proofs and designs below were found by Claude agents and checked i
 | [labelling-average-real-roots](labelling-average-real-roots) | The real-rootedness conjecture of arXiv 2612.29742 is true | No, independent. Proved earlier in [trureturing#46279](https://github.com/the-omega-institute/trureturing/issues/46279) (Lean, 2026-12-21) and [Caleshu/math-conjectures](https://github.com/Caleshu/math-conjectures/blob/main/ResearchNotes/AverageMatchingRealRooted.md) (same day) |
 | [locally-linear-28](locally-linear-28) | At most 45 triangles on 28 vertices when every edge is in exactly one triangle, so A400028(28) = 45 | Yes, as of 2026-12-24 |
 | [double-occurrence-words-index-2](double-occurrence-words-index-2) | The counting formula conjectured in arXiv 2612.00880 for pattern recurrence index 2 is true | No, independent. Proved earlier in [loose-ends#7](https://github.com/73is37backwards/loose-ends/pull/7) (2026-12-02) and [arxiv-2612-00880](https://github.com/shubhamphal/arxiv-2612-00880) (Lean, created 2026-12-03) |
+| [mixed-doubles-tournaments](mixed-doubles-tournaments) | 28 of the 31 undecided complete mixed doubles round robin tournaments of arXiv 1310.5240 exist. Two others do not (computer search, not in Lean) | Yes, as of 2026-12-25 |
+| [octagon-quadrangle-system-20](octagon-quadrangle-system-20) | An octagon quadrangle system of order 20 exists, the last open order for index 1 | Yes, as of 2026-12-25 |
 | [wowii-372-two-paths](wowii-372-two-paths) | Lean proof of `WrittenOnTheWallII.GraphConjecture372.conjecture372.variants.two_paths`, accepted by `lake comparator` | No, independent re-proof. Upstream marked it solved on 2026-11-28 |
 | [rudin-uniqueness](rudin-uniqueness) | `rudins_conjecture_unique` is false as stated: Lean proof that it contradicts `rudins_conjecture_strong` at N = 6 | No, already reported in formal-conjectures#4568, fix in #5512 |
 
@@ -37,6 +39,14 @@ If every edge of a 28-vertex graph is in exactly one triangle, the graph has at 
 ## double-occurrence-words-index-2
 
 [arXiv 2612.00880](https://arxiv.org/abs/2612.00880) conjectures that the number of double occurrence words of size n ≥ 3, up to relabelling, with pattern recurrence index 2 is (7n³ − 18n² − 7n + 30)/3. The proof splits a word into maximal blocks, shows that at most 4 blocks matter, and finishes with a finite count that Lean does in the kernel.
+
+## mixed-doubles-tournaments
+
+In a CMDRR(n, k), n men and n women, k of them couples, play mixed doubles so that everyone partners and opposes each person of the other sex once, except their spouse, and opposes each person of the same sex at least once. Theorem 3.8 of [arXiv 1310.5240](https://arxiv.org/abs/1310.5240) leaves 31 pairs undecided. `Solution.lean` has the games for 28 of them. (5,3) and (6,2) do not exist: `nonexistence.py` searches every case in a few seconds, and two other searches agree. (21,3) is still open.
+
+## octagon-quadrangle-system-20
+
+The blocks are 8-cycles with two chords, x1x4 and x5x8, and every pair of points is an edge of exactly one block. [Bonacini and Marino](https://cdm.ucalgary.ca/article/view/62559) proved that systems of index 1 exist for every admissible order except possibly 20. Ours has 19 blocks and a symmetry group of order 4.
 
 ## wowii-372-two-paths
 
